@@ -15,21 +15,7 @@ export default async function AdminCatalogPage() {
 
   return (
     <div>
-      <PageHeader
-        title="Cursos & Planos"
-        description="Catálogo usado no cadastro de alunos."
-        actions={
-          <Button asChild size="lg" className="bg-blue-600 px-8 text-base text-white hover:bg-blue-700">
-            <a
-              href="https://upfrontidiomas.com.br/newportal/upfront-A1.html"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <BookOpen className="size-6" /> Material didático
-            </a>
-          </Button>
-        }
-      />
+      <PageHeader title="Cursos & Planos" description="Catálogo usado no cadastro de alunos." />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <div>
@@ -51,6 +37,17 @@ export default async function AdminCatalogPage() {
                     </Badge>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
+                    {c.materialUrl && (
+                      <Button
+                        asChild
+                        size="sm"
+                        className="bg-blue-600 text-white hover:bg-blue-700"
+                      >
+                        <a href={c.materialUrl} target="_blank" rel="noopener noreferrer">
+                          <BookOpen className="size-4" /> Material didático
+                        </a>
+                      </Button>
+                    )}
                     <CourseFormDialog course={c} />
                     <DeleteCourseButton courseId={c.id} />
                   </div>

@@ -170,6 +170,10 @@ model Course {
   id          String   @id @default(uuid())
   name        String
   description String?
+  // External link to this course's own material didático (e.g. a page
+  // on the school's site) — shown as a button on its card in Cursos &
+  // Planos, replacing what used to be one fixed link for every course.
+  materialUrl String?
   createdAt   DateTime @default(now())
 
   students  StudentProfile[]

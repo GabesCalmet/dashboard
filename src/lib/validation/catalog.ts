@@ -3,6 +3,7 @@ import { z } from "zod";
 export const courseFormSchema = z.object({
   name: z.string().min(2, "Informe o nome do curso"),
   description: z.string().optional(),
+  materialUrl: z.string().url("URL inválida").optional().or(z.literal("")),
 });
 
 export const planFormSchema = z.object({

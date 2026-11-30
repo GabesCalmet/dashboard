@@ -17,7 +17,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { createCourse, updateCourse } from "@/server/actions/catalog";
 import { useActionToast } from "@/hooks/use-action-toast";
 
-type CourseDefaults = { id: string; name: string; description?: string | null };
+type CourseDefaults = {
+  id: string;
+  name: string;
+  description?: string | null;
+  materialUrl?: string | null;
+};
 
 export function CourseFormDialog({ course }: { course?: CourseDefaults }) {
   const isEdit = Boolean(course);
@@ -46,6 +51,16 @@ export function CourseFormDialog({ course }: { course?: CourseDefaults }) {
           <div className="space-y-1.5">
             <Label htmlFor="description">Descrição</Label>
             <Textarea id="description" name="description" defaultValue={course?.description ?? ""} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="materialUrl">URL do material didático (opcional)</Label>
+            <Input
+              id="materialUrl"
+              name="materialUrl"
+              type="url"
+              placeholder="https://..."
+              defaultValue={course?.materialUrl ?? ""}
+            />
           </div>
           <DialogFooter>
             <Button type="submit" disabled={isPending}>
