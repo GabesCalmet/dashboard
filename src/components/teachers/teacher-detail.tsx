@@ -12,6 +12,7 @@ import { SetPasswordButton } from "@/components/shared/set-password-button";
 import { TeacherActiveSwitch } from "@/components/teachers/teacher-active-switch";
 import { CalendarView } from "@/components/agenda/calendar-view";
 import { TeacherPayoutCell } from "@/components/financial/teacher-payout-cell";
+import { MonthNav } from "@/components/financial/month-nav";
 import type { PayoutEntryData } from "@/components/financial/payout-entry";
 import { TeacherPayTrendChart } from "@/components/teachers/teacher-pay-trend-chart";
 import { TeacherLessonsChart } from "@/components/teachers/teacher-lessons-chart";
@@ -131,14 +132,17 @@ export function TeacherDetailView({
 
       {canManage && payroll && payoutYear !== undefined && payoutMonth !== undefined && (
         <Card className="mb-6">
-          <CardHeader className="flex-row items-center justify-between space-y-0">
+          <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0">
             <CardTitle>Pagamento de professores</CardTitle>
-            <Link
-              href={`/admin/financial/gastos/professores/${teacher.id}?month=${payoutYear}-${String(payoutMonth + 1).padStart(2, "0")}`}
-              className="text-xs text-muted-foreground hover:text-foreground hover:underline"
-            >
-              Ver em Financeiro
-            </Link>
+            <div className="flex items-center gap-3">
+              <MonthNav basePath={`${basePath}/${teacher.id}`} year={payoutYear} month={payoutMonth} />
+              <Link
+                href={`/admin/financial/gastos/professores/${teacher.id}?month=${payoutYear}-${String(payoutMonth + 1).padStart(2, "0")}`}
+                className="text-xs text-muted-foreground hover:text-foreground hover:underline"
+              >
+                Ver em Financeiro
+              </Link>
+            </div>
           </CardHeader>
           <CardContent className="flex flex-wrap items-start gap-6">
             <div>

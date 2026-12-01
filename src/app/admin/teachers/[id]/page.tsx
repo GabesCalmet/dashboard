@@ -2,17 +2,18 @@ import { notFound } from "next/navigation";
 import { TeacherDetailView } from "@/components/teachers/teacher-detail";
 import { getTeacherDetail, getTeacherMonthlyTrend, getTeacherPayrollForMonth } from "@/server/queries/teachers";
 import { getTeacherPayoutEntries } from "@/server/queries/payouts";
-import { brazilToday } from "@/lib/timezone";
+import { parseMonthParam } from "@/lib/month-param";
 
 export default async function AdminTeacherDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ month?: string }>;
 }) {
   const { id } = await params;
-  const now = brazilToday();
-  const year = now.getFullYear();
-  const month = now.getMonth();
+  const { month: monthParamValue } = await searchParams;
+  const { year, month } = parseMonthParam(monthParamValue);
 
   const teacher = await getTeacherDetail(id);
   if (!teacher) notFound();
