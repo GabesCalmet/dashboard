@@ -6,7 +6,7 @@ import { createMissingPaymentsForMonth } from "@/server/student-charges";
 
 // Meant to run daily. Hosted on Hostinger (no Vercel Cron here) —
 // scheduled via hPanel → Advanced → Cron Jobs as a daily Node.js job
-// pointed at scripts/cron-mark-late-payments.js (which just calls this
+// pointed at nodejs/cron-mark-late-payments.js (which just calls this
 // route over HTTP). This used to be wired up via vercel.json's Vercel
 // Cron, which no longer applies now that the app isn't deployed there.
 //

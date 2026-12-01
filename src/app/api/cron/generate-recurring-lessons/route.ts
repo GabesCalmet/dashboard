@@ -5,7 +5,7 @@ import { syncAllRecurringLessons } from "@/server/lessons/recurring";
 // or edited). Without this running regularly, the window stops advancing
 // for a student nobody happens to be editing. Hosted on Hostinger (no
 // Vercel Cron here) — scheduled via hPanel → Advanced → Cron Jobs as a
-// weekly Node.js job pointed at scripts/cron-generate-recurring-lessons.js
+// weekly Node.js job pointed at nodejs/cron-generate-recurring-lessons.js
 // (which just calls this route over HTTP). CRON_SECRET only needs to be
 // set if you want this endpoint to require that header — leaving it unset
 // leaves the route open to anyone who knows the URL, same tradeoff as
