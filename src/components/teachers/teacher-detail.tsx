@@ -11,6 +11,8 @@ import { ViewCredentialsButton } from "@/components/shared/view-credentials-butt
 import { SetPasswordButton } from "@/components/shared/set-password-button";
 import { TeacherActiveSwitch } from "@/components/teachers/teacher-active-switch";
 import { CalendarView } from "@/components/agenda/calendar-view";
+import { TeacherPayoutCell } from "@/components/financial/teacher-payout-cell";
+import type { PayoutEntryData } from "@/components/financial/payout-entry";
 import { TeacherPayTrendChart } from "@/components/teachers/teacher-pay-trend-chart";
 import { TeacherLessonsChart } from "@/components/teachers/teacher-lessons-chart";
 import { TeacherActiveStudentsChart } from "@/components/teachers/teacher-active-students-chart";
@@ -34,6 +36,10 @@ export function TeacherDetailView({
   basePath,
   studentsBasePath,
   canManage,
+  payroll,
+  payoutYear,
+  payoutMonth,
+  payoutEntries,
 }: {
   teacher: Teacher;
   trend: Trend;
@@ -43,6 +49,13 @@ export function TeacherDetailView({
   // two pages rendering this view today (admin vs. coordinator) line up
   // exactly that way, and coordinators have no Financeiro section at all.
   canManage: boolean;
+  // The exact same row Financeiro > Gastos > Pagamento de professores
+  // shows for this teacher, this month — only passed by the admin page
+  // (canManage), so it's never fetched for a view that can't show it.
+  payroll?: { previsto: number; realizado: number; previstoContrato: number; pixKey: string | null };
+  payoutYear?: number;
+  payoutMonth?: number;
+  payoutEntries?: PayoutEntryData[];
 }) {
   return (
     <div>
@@ -115,6 +128,48 @@ export function TeacherDetailView({
           showViewSwitcher={false}
         />
       </div>
+
+      {canManage && payroll && payoutYear !== undefined && payoutMonth !== undefined && (
+        <Card className="mb-6">
+          <CardHeader className="flex-row items-center justify-between space-y-0">
+            <CardTitle>Pagamento de professores</CardTitle>
+            <Link
+              href={`/admin/financial/gastos/professores/${teacher.id}?month=${payoutYear}-${String(payoutMonth + 1).padStart(2, "0")}`}
+              className="text-xs text-muted-foreground hover:text-foreground hover:underline"
+            >
+              Ver em Financeiro
+            </Link>
+          </CardHeader>
+          <CardContent className="flex flex-wrap items-start gap-6">
+            <div>
+              <p className="text-xs text-muted-foreground">Previsto por contrato</p>
+              <p className="font-medium">{formatCurrency(payroll.previstoContrato)}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Previsto por hora</p>
+              <p className="font-medium">{formatCurrency(payroll.previsto)}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Acumulado</p>
+              <p className="font-medium">{formatCurrency(payroll.realizado)}</p>
+            </div>
+            <div>
+              <p className="mb-1 text-xs text-muted-foreground">Realizado</p>
+              <TeacherPayoutCell
+                teacherId={teacher.id}
+                year={payoutYear}
+                month={payoutMonth}
+                previsto={payroll.previsto}
+                entries={payoutEntries ?? []}
+              />
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">PIX</p>
+              <p className="font-medium">{payroll.pixKey || "—"}</p>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       <div className="mb-6 grid grid-cols-4 gap-3 lg:grid-cols-8">
         <StatCard
