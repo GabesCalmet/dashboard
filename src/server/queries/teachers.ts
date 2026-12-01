@@ -1296,15 +1296,23 @@ export async function listTeachers() {
 
   return Promise.all(
     teachers.map(async (t) => {
-      // "Esperadas" — how many classes their current active students are
-      // contracted for this month. "Realizadas" — how many actually
-      // happened (OK/NC/R), whichever is lower or higher depending on the
-      // month, since either can vary independently.
+      // "Esperadas" — how many real (non-makeup) lessons are actually on
+      // the calendar this month for their current active students, same
+      // basis as the student's own "Aulas A Dar Esse Mês" — not the flat
+      // lessonsPerMonth contract value, which months don't evenly divide
+      // into (e.g. a 2x/week schedule can land 8 or 9 times depending on
+      // how the weekdays fall that month). "Realizadas" — how many
+      // actually happened (OK/NC/R), whichever is lower or higher
+      // depending on the month, since either can vary independently.
       const activeStudentsList = t.students.filter((s) => s.status === "ACTIVE");
-      const expectedLessonsThisMonth = activeStudentsList.reduce(
-        (sum, s) => sum + s.lessonsPerMonth,
-        0
-      );
+      const expectedLessonsThisMonth = await prisma.lesson.count({
+        where: {
+          teacherId: t.id,
+          studentId: { in: activeStudentsList.map((s) => s.id) },
+          scheduledAt: { gte: monthStart, lte: monthEnd },
+          isMakeup: false,
+        },
+      });
       const actualLessonsThisMonth = await prisma.lesson.count({
         where: {
           teacherId: t.id,
@@ -1387,9 +1395,18 @@ export async function getTeacherDetail(teacherId: string) {
     .filter((g) => (REALIZED_STATUSES as readonly string[]).includes(g.status))
     .reduce((sum, g) => sum + (g._sum.durationMin ?? 0), 0);
 
-  const expectedLessonsThisMonth = teacher.students
-    .filter((s) => s.status === "ACTIVE")
-    .reduce((sum, s) => sum + s.lessonsPerMonth, 0);
+  // Same basis as listTeachers' expectedLessonsThisMonth — real
+  // non-makeup lessons actually on the calendar this month, not the flat
+  // lessonsPerMonth contract value (see that comment for why they can
+  // differ).
+  const expectedLessonsThisMonth = await prisma.lesson.count({
+    where: {
+      teacherId,
+      studentId: { in: teacher.students.filter((s) => s.status === "ACTIVE").map((s) => s.id) },
+      scheduledAt: { gte: monthStart, lte: monthEnd },
+      isMakeup: false,
+    },
+  });
 
   return {
     ...teacher,
