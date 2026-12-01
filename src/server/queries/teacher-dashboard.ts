@@ -20,7 +20,7 @@ export async function getTeacherDashboardData(
   const todayStart = brazilDateTime(todayBrazilStr, "00:00");
   const todayEnd = endOfBrazilDay(new Date(todayBrazilStr));
 
-  const [totalStudents, todayLessonsCount, upcomingLessons, completedLessonsThisMonth, previstoAgg, payroll] =
+  const [totalStudents, todayLessonsCount, upcomingLessons, completedLessonsThisMonth, payroll] =
     await Promise.all([
       prisma.studentProfile.count({ where: { teacherId, status: "ACTIVE" } }),
       prisma.lesson.count({
@@ -39,25 +39,30 @@ export async function getTeacherDashboardData(
           scheduledAt: { gte: monthStart, lte: monthEnd },
         },
       }),
-      // "Aulas previstas" — every class on the calendar that month, however
-      // it turns out later (a cancellation doesn't reduce it), same
-      // "assume everything is given" convention used for teacher payroll.
-      prisma.lesson.aggregate({
-        where: { teacherId, scheduledAt: { gte: monthStart, lte: monthEnd } },
-        _sum: { durationMin: true },
-      }),
       // The teacher's own payroll totals for the month — same
       // previsto/realizado figures the admin sees on Gastos, so a teacher
       // can track their own earnings without asking.
       getTeacherPayrollDetail(teacherId, referenceMonth.year, referenceMonth.month),
     ]);
 
+  // "Aulas previstas" — every class on the calendar that month, however
+  // it turns out later (a cancellation doesn't reduce it), same "assume
+  // everything is given" convention used for teacher payroll. Summed
+  // from payroll.groups (not a separate raw lesson aggregate) so it
+  // shares that same de-duplication: a cancellation whose reposição also
+  // landed this same month only counts once, as the reposição, instead
+  // of both the original slot and its replacement inflating the total —
+  // this used to be a plain sum of every lesson's durationMin with no
+  // such check, so it could read noticeably higher than the payroll
+  // breakdown's own hours for the same month.
+  const previstoHoursThisMonth = (payroll?.groups ?? []).reduce((sum, g) => sum + g.hours, 0);
+
   return {
     totalStudents,
     todayLessonsCount,
     upcomingLessons,
     completedLessonsThisMonth,
-    previstoHoursThisMonth: (previstoAgg._sum.durationMin ?? 0) / 60,
+    previstoHoursThisMonth,
     payrollPrevisto: payroll?.totals.previsto ?? 0,
     payrollRealizado: payroll?.totals.realizado ?? 0,
   };
