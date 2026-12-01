@@ -116,44 +116,53 @@ export function TeacherDetailView({
         />
       </div>
 
-      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mb-6 grid grid-cols-4 gap-3 lg:grid-cols-8">
         <StatCard
+          compact
           label="Alunos ativos"
           value={String(teacher.students.filter((s) => s.status === "ACTIVE").length)}
           icon={Users}
         />
         <StatCard
+          compact
           label="Aulas esperadas (mês)"
           value={String(teacher.expectedLessonsThisMonth)}
           icon={CalendarCheck2}
         />
         <StatCard
+          compact
           label="Aulas realizadas (mês)"
           value={String(teacher.actualLessonsThisMonth)}
           icon={GraduationCap}
           accent
         />
-        <StatCard label="Valor/hora" value={formatCurrency(teacher.hourlyRate.toString())} icon={GraduationCap} />
-      </div>
-
-      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
+          compact
+          label="Valor/hora"
+          value={formatCurrency(teacher.hourlyRate.toString())}
+          icon={GraduationCap}
+        />
+        <StatCard
+          compact
           label="Cancelamento Aluno (mês)"
           value={String(teacher.canceledByStudentThisMonth)}
           icon={XCircle}
         />
         <StatCard
+          compact
           label="Cancelamento Professor (mês)"
           value={String(teacher.canceledByTeacherThisMonth)}
           icon={XCircle}
         />
-        <StatCard label="Reposições (mês)" value={String(teacher.makeupThisMonth)} icon={Repeat} />
+        <StatCard compact label="Reposições (mês)" value={String(teacher.makeupThisMonth)} icon={Repeat} />
         <StatCard
+          compact
           label="Horas trabalhadas (mês)"
           value={`${teacher.hoursTaughtThisMonth.toFixed(1)}h`}
           icon={Clock}
         />
         <StatCard
+          compact
           label="Aulas realizadas (total)"
           value={String(teacher.completedTotal)}
           icon={GraduationCap}
