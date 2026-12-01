@@ -118,7 +118,8 @@ de nivelamento (`Quiz`/`QuizQuestion`/`QuizAttempt`), gamificação
 Lembretes de aula (`/api/cron/lesson-reminders`), geração das próximas
 semanas de aulas recorrentes (`/api/cron/generate-recurring-lessons`) e
 geração mensal de cobranças (`generateMonthlyPayments`) existem como
-rotinas prontas, mas precisam de um agendador externo (Vercel Cron,
-Supabase `pg_cron`, GitHub Actions) para rodar automaticamente — não há
+rotinas prontas, mas precisam de um agendador externo (cron job no
+Hostinger/cPanel, Supabase `pg_cron`, GitHub Actions) para rodar
+automaticamente — não há
 worker de cron dentro do Next.js
 em si.

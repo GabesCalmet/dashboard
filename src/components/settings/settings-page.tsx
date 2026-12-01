@@ -4,6 +4,7 @@ import { AvatarUploader } from "@/components/settings/avatar-uploader";
 import { ProfileForm } from "@/components/settings/profile-form";
 import { ChangePasswordForm } from "@/components/settings/change-password-form";
 import { BackupCard } from "@/components/settings/backup-card";
+import { SyncRecurringLessonsCard } from "@/components/settings/sync-recurring-lessons-card";
 import { roleLabel } from "@/components/layout/nav-config";
 import type { Role } from "@prisma/client";
 
@@ -52,6 +53,7 @@ export function SettingsPage({
           </Card>
         )}
 
+        {role === "ADMIN" && <SyncRecurringLessonsCard />}
         {role === "ADMIN" && <BackupCard />}
       </div>
     </div>

@@ -93,6 +93,24 @@ function resolveTeacherId(defaultTeacherId: string, history: SelectHistoryEntry[
 // reported an outcome for it, or a date's entry was removed from the
 // schedule entirely, that row is real history and stays untouched. Manual
 // bookings and makeups (isRecurring: false) are never touched either way.
+// Resyncs every active, teacher-assigned student's recurring lessons —
+// what both the weekly cron (see /api/cron/generate-recurring-lessons)
+// and the admin's manual "Gerar aulas recorrentes agora" button run.
+// Without one of those two actually firing regularly, the ~12-week
+// window above only ever advances for a student whose cadastro someone
+// happens to edit, so it can silently stop generating further ahead for
+// everyone else.
+export async function syncAllRecurringLessons() {
+  const students = await prisma.studentProfile.findMany({
+    where: { status: "ACTIVE", teacherId: { not: null } },
+    select: { id: true },
+  });
+  for (const student of students) {
+    await syncRecurringLessons(student.id);
+  }
+  return students.length;
+}
+
 export async function syncRecurringLessons(studentId: string) {
   const student = await prisma.studentProfile.findUnique({ where: { id: studentId } });
   if (!student || !student.teacherId) return;
