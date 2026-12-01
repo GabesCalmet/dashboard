@@ -117,7 +117,11 @@ export function TeacherDetailView({
       </div>
 
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Alunos" value={String(teacher.students.length)} icon={Users} />
+        <StatCard
+          label="Alunos ativos"
+          value={String(teacher.students.filter((s) => s.status === "ACTIVE").length)}
+          icon={Users}
+        />
         <StatCard
           label="Aulas esperadas (mês)"
           value={String(teacher.expectedLessonsThisMonth)}
