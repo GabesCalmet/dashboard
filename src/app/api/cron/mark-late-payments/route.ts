@@ -4,12 +4,11 @@ import { prisma } from "@/lib/prisma";
 import { brazilToday } from "@/lib/timezone";
 import { createMissingPaymentsForMonth } from "@/server/student-charges";
 
-// Meant to run daily. Hosted on Hostinger (no Vercel Cron here) — needs a
-// Hostinger/cPanel cron job (or any scheduler that can run `curl`) hitting
-// this URL once a day, e.g.:
-//   curl -H "Authorization: Bearer $CRON_SECRET" https://<domain>/api/cron/mark-late-payments
-// This used to be wired up via vercel.json's Vercel Cron, which no longer
-// applies now that the app isn't deployed there.
+// Meant to run daily. Hosted on Hostinger (no Vercel Cron here) —
+// scheduled via hPanel → Advanced → Cron Jobs as a daily Node.js job
+// pointed at scripts/cron-mark-late-payments.js (which just calls this
+// route over HTTP). This used to be wired up via vercel.json's Vercel
+// Cron, which no longer applies now that the app isn't deployed there.
 //
 // Two sweeps:
 // 1. Auto-generates this month's cobrança for any student with an active
