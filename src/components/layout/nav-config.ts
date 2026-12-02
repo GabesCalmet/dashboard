@@ -46,6 +46,7 @@ export const navByRole: Record<Role, NavItem[]> = {
     { label: "Dashboard", href: "/teacher", icon: LayoutDashboard },
     { label: "Meus Alunos", href: "/teacher/students", icon: GraduationCap },
     { label: "Agenda", href: "/teacher/agenda", icon: CalendarDays },
+    { label: "Cursos", href: "/teacher/catalog", icon: Library },
     { label: "Configurações", href: "/teacher/settings", icon: Settings },
   ],
   STUDENT: [
