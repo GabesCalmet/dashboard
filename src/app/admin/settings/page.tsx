@@ -1,8 +1,9 @@
 import { requireUser } from "@/lib/auth";
 import { SettingsPage } from "@/components/settings/settings-page";
+import { listSchoolBreaks } from "@/server/queries/school-breaks";
 
 export default async function AdminSettingsPage() {
-  const user = await requireUser();
+  const [user, schoolBreaks] = await Promise.all([requireUser(), listSchoolBreaks()]);
   return (
     <SettingsPage
       userId={user.id}
@@ -11,6 +12,7 @@ export default async function AdminSettingsPage() {
       phone={user.phone}
       avatarUrl={user.avatarUrl}
       role={user.role}
+      schoolBreaks={schoolBreaks}
     />
   );
 }

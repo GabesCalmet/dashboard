@@ -127,7 +127,7 @@ export async function syncRecurringLessons(studentId: string) {
 
   const schedule = parseSchedule(student.lessonSchedule);
 
-  const [existingRecurring, otherLessons] = await Promise.all([
+  const [existingRecurring, otherLessons, schoolBreaks] = await Promise.all([
     prisma.lesson.findMany({
       where: { studentId, isRecurring: true },
       select: { id: true, scheduledAt: true, status: true, durationMin: true, teacherId: true },
@@ -139,7 +139,12 @@ export async function syncRecurringLessons(studentId: string) {
       where: { studentId, isRecurring: false },
       select: { scheduledAt: true },
     }),
+    // School-wide pauses (e.g. the end-of-year break) — see SchoolBreak.
+    prisma.schoolBreak.findMany({ select: { startDate: true, endDate: true } }),
   ]);
+  function isInSchoolBreak(date: Date) {
+    return schoolBreaks.some((b) => date >= b.startDate && date <= endOfBrazilDay(b.endDate));
+  }
 
   if (schedule.length === 0) {
     const toDelete = existingRecurring.filter((l) => l.status === "SCHEDULED").map((l) => l.id);
@@ -222,6 +227,15 @@ export async function syncRecurringLessons(studentId: string) {
     if (cursor < rangeStart) cursor.setDate(cursor.getDate() + 7);
 
     while (cursor <= rangeEnd) {
+      // Inside a school-wide pause — leave this date unclaimed (not
+      // created, not retimed). Any already-generated SCHEDULED lesson on
+      // it then falls out as "orphaned" below and gets deleted, same as
+      // a date a changed weekly schedule no longer produces.
+      if (isInSchoolBreak(cursor)) {
+        cursor.setDate(cursor.getDate() + 7);
+        continue;
+      }
+
       const dateKey = toBrazilDateString(cursor);
       const candidate = (existingByDate.get(dateKey) ?? []).find((l) => !claimed.has(l.id));
       if (candidate) {

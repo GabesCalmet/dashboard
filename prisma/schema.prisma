@@ -477,6 +477,24 @@ model StudentAlertActionFlag {
   @@map("student_alert_action_flags")
 }
 
+// A school-wide pause (e.g. the end-of-year break) — no recurring lesson
+// is generated for ANY student on a date inside [startDate, endDate],
+// and syncRecurringLessons' existing "orphaned date" cleanup already
+// removes any SCHEDULED one that was generated before this break was
+// added, the same way it removes one a changed weekly schedule no
+// longer produces. A real reported lesson (anything past SCHEDULED)
+// is never touched — this only ever affects the calendar, never
+// billing/monthlyValue, per how it was asked for.
+model SchoolBreak {
+  id        String   @id @default(uuid())
+  startDate DateTime
+  endDate   DateTime
+  label     String?
+  createdAt DateTime @default(now())
+
+  @@map("school_breaks")
+}
+
 model LevelHistory {
   id         String         @id @default(uuid())
   studentId  String
