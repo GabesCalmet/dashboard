@@ -1,6 +1,7 @@
 import { PageHeader } from "@/components/shared/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { ContactAlertRow } from "@/components/alerts/contact-alert-row";
+import { teacherOrderIndex } from "@/lib/teacher-order";
 import type { ContactAlert } from "@/server/queries/alerts";
 
 export function ContactAlertsView({
@@ -10,8 +11,17 @@ export function ContactAlertsView({
   alerts: ContactAlert[];
   studentsBasePath: string;
 }) {
-  const due = alerts.filter((a) => a.isDue);
-  const contacted = alerts.filter((a) => !a.isDue);
+  // Grouped by teacher (same fixed order as the Professores/attendance-alert
+  // pages) rather than just by how overdue they are — talking to one
+  // teacher about all of their students at once is easier than hunting
+  // them out of a list shuffled between everyone's.
+  const byTeacher = [...alerts].sort(
+    (a, b) =>
+      teacherOrderIndex(a.teacherName ?? "") - teacherOrderIndex(b.teacherName ?? "") ||
+      (a.lastContactedAt ?? "").localeCompare(b.lastContactedAt ?? "")
+  );
+  const due = byTeacher.filter((a) => a.isDue);
+  const contacted = byTeacher.filter((a) => !a.isDue);
 
   return (
     <div>
