@@ -16,6 +16,7 @@ import {
   CircleAlert,
   CalendarClock,
   Cake,
+  Phone,
 } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatCard } from "@/components/shared/stat-card";
@@ -24,7 +25,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { MonthNav } from "@/components/financial/month-nav";
 import { SweepLatePaymentsButton } from "@/components/financial/sweep-late-payments-button";
 import { getAdminDashboardData } from "@/server/queries/dashboard";
-import { getAttendanceAlerts, getBirthdayAlerts } from "@/server/queries/alerts";
+import { getAttendanceAlerts, getBirthdayAlerts, getContactAlerts } from "@/server/queries/alerts";
 import { getFinancialSummary } from "@/server/queries/financial";
 import { formatCurrency } from "@/lib/labels";
 import { monthParam, parseMonthParam } from "@/lib/month-param";
@@ -36,12 +37,14 @@ export default async function AdminDashboardPage({
 }) {
   const { month: monthParamValue } = await searchParams;
   const { year, month } = parseMonthParam(monthParamValue);
-  const [data, alerts, birthdayAlerts, financialSummary] = await Promise.all([
+  const [data, alerts, birthdayAlerts, contactAlerts, financialSummary] = await Promise.all([
     getAdminDashboardData({ year, month }),
     getAttendanceAlerts(),
     getBirthdayAlerts(),
+    getContactAlerts(),
     getFinancialSummary(year, month),
   ]);
+  const contactDueCount = contactAlerts.filter((a) => a.isDue).length;
   const hasRedAlert = alerts.some((a) => a.severity === "RED");
   const viewedMonth = monthParam(year, month);
   const monthLabel = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric" }).format(
@@ -56,7 +59,7 @@ export default async function AdminDashboardPage({
         actions={<SweepLatePaymentsButton />}
       />
 
-      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <StatCard
           label="Cobranças"
           value={String(data.upcomingChargesCount)}
@@ -84,6 +87,13 @@ export default async function AdminDashboardPage({
           icon={Cake}
           tone={birthdayAlerts.length > 0 ? "success" : undefined}
           href="/admin/alerts/birthdays"
+        />
+        <StatCard
+          label="Alunos para entrar em contato"
+          value={String(contactDueCount)}
+          icon={Phone}
+          tone={contactDueCount > 0 ? "warning" : undefined}
+          href="/admin/alerts/contact"
         />
       </div>
 

@@ -74,3 +74,27 @@ export async function setAlertBoardStatus(
   revalidatePath("/admin/alerts");
   revalidatePath("/coordinator/alerts");
 }
+
+// "Alunos para entrar em contato" — contacted=true resets the 30-day
+// clock from today; false puts it back to "never contacted" (always
+// due), for undoing a misclick rather than leaving it stuck on
+// whatever the last real contact date was.
+export async function setStudentContacted(studentId: string, contacted: boolean) {
+  const actor = await requireRole("ADMIN", "COORDINATOR");
+
+  await prisma.studentProfile.update({
+    where: { id: studentId },
+    data: { lastContactedAt: contacted ? new Date() : null },
+  });
+
+  await recordAudit({
+    entityType: "StudentProfile",
+    entityId: studentId,
+    action: "UPDATE",
+    actor,
+    changes: { lastContactedAt: contacted },
+  });
+
+  revalidatePath("/admin/alerts/contact");
+  revalidatePath("/coordinator/alerts/contact");
+}

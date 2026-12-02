@@ -373,6 +373,12 @@ model StudentProfile {
   // sets a fresh date here anyway.
   pauseContactDate       DateTime?
   pauseContactedAt       DateTime?
+  // Separate from the pause-specific pair above — this is the ongoing
+  // "contact every active student at least once a month" check-in,
+  // regardless of status. Null means never contacted at all (always
+  // due); otherwise due again once 30 days have passed. See
+  // getContactAlerts/markStudentContacted.
+  lastContactedAt        DateTime?
   createdAt              DateTime        @default(now())
   updatedAt              DateTime        @updatedAt
 

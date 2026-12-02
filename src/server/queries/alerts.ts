@@ -156,6 +156,53 @@ export async function getAttendanceAlerts(): Promise<AttendanceAlert[]> {
   return alerts.sort((a, b) => (a.severity === b.severity ? 0 : a.severity === "RED" ? -1 : 1));
 }
 
+export type ContactAlert = {
+  studentId: string;
+  studentName: string;
+  teacherName: string | null;
+  lastContactedAt: string | null;
+  // Null (never contacted) is always due. Otherwise due 30 days after
+  // the last contact.
+  dueAt: string | null;
+  isDue: boolean;
+};
+
+const CONTACT_INTERVAL_DAYS = 30;
+
+// "Alunos para entrar em contato" — every active student needs at least
+// one check-in every ~30 days, tracked separately from (and regardless
+// of) any attendance alert or the paused-student follow-up date. Marking
+// one "Contatado" (see markStudentContacted) just resets the 30-day
+// clock from today; it never clears on its own the way an attendance
+// alert does.
+export async function getContactAlerts(): Promise<ContactAlert[]> {
+  const students = await prisma.studentProfile.findMany({
+    where: { status: "ACTIVE" },
+    include: { user: true, teacher: { include: { user: true } } },
+  });
+
+  const now = brazilToday();
+  return students
+    .map((student) => {
+      const dueAt = student.lastContactedAt
+        ? new Date(student.lastContactedAt.getTime() + CONTACT_INTERVAL_DAYS * 24 * 60 * 60 * 1000)
+        : null;
+      return {
+        studentId: student.id,
+        studentName: resolveStudentDisplayName(student),
+        teacherName: student.teacher?.user.name ?? null,
+        lastContactedAt: student.lastContactedAt?.toISOString() ?? null,
+        dueAt: dueAt?.toISOString() ?? null,
+        isDue: !dueAt || dueAt <= now,
+      };
+    })
+    .sort((a, b) => {
+      if (a.isDue !== b.isDue) return a.isDue ? -1 : 1;
+      // Among due ones, longest-overdue (or never-contacted) first.
+      return (a.lastContactedAt ?? "").localeCompare(b.lastContactedAt ?? "");
+    });
+}
+
 export type TeacherRescheduleAlert = {
   studentId: string;
   studentName: string;
