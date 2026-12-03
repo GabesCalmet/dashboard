@@ -63,6 +63,18 @@ export async function getStudentDueDayInfo(studentId: string) {
   });
 }
 
+// Just enough to show a student as a chip on the Agenda (name) and trim
+// the time-grid to roughly when they actually have class (lessonSchedule)
+// — see computeStudentSlotRange.
+export async function getStudentAgendaInfo(studentId: string) {
+  const student = await prisma.studentProfile.findUnique({
+    where: { id: studentId },
+    select: { groupName: true, lessonSchedule: true, user: { select: { name: true } } },
+  });
+  if (!student) return null;
+  return { name: student.groupName ?? student.user.name, lessonSchedule: student.lessonSchedule };
+}
+
 // Just enough to build one student's "Relatório Mensal de Aulas" PDF for a
 // given period — the student/teacher names, their flat contracted lesson
 // count (for "Aulas contratadas", independent of how many weekdays this
