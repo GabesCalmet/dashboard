@@ -41,7 +41,14 @@ export function CalendarView({
   teacherIds,
   studentIds,
   slotMinTime = "07:00:00",
-  slotMaxTime,
+  // FullCalendar's own default — must stay a real value, never
+  // undefined. Passing slotMaxTime={undefined} explicitly (as opposed to
+  // just not rendering the prop at all) makes FullCalendar's option
+  // parser turn it into null instead of falling back to this same
+  // default itself, and its date-profile code reads
+  // dateProfile.slotMaxTime.milliseconds with no null-check — crashing
+  // the whole calendar on its very first render.
+  slotMaxTime = "24:00:00",
   showViewSwitcher = true,
 }: {
   canManageLessons: boolean;
