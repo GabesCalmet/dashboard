@@ -3,50 +3,15 @@ import { X } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { CalendarView } from "@/components/agenda/calendar-view";
 import { AgendaTabsPersistence } from "@/components/agenda/agenda-tabs-persistence";
-import { listActiveTeachersForSelect, getStudentAgendaInfo } from "@/server/queries/students";
-import { computeStudentSlotRange } from "@/lib/agenda-slot-range";
+import { listActiveTeachersForSelect } from "@/server/queries/students";
 import { cn } from "@/lib/utils";
 
 export default async function CoordinatorAgendaPage({
   searchParams,
 }: {
-  searchParams: Promise<{ teacherIds?: string; active?: string; closed?: string; studentId?: string }>;
+  searchParams: Promise<{ teacherIds?: string; active?: string; closed?: string }>;
 }) {
-  const { teacherIds: teacherIdsParam, active, closed, studentId } = await searchParams;
-
-  // See the same comment in admin/agenda/page.tsx — an independent mode
-  // from the teacher tabs below, not something that mixes with them.
-  if (studentId) {
-    const student = await getStudentAgendaInfo(studentId);
-    if (student) {
-      const { slotMinTime, slotMaxTime } = computeStudentSlotRange(student.lessonSchedule);
-      return (
-        <div>
-          <PageHeader title="Agenda" description={`Aulas de ${student.name}.`} />
-          <div className="mb-4 flex flex-wrap gap-2">
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-accent bg-accent/10 px-3 py-1 text-xs text-accent">
-              <span>{student.name}</span>
-              <Link
-                href="/coordinator/agenda"
-                aria-label={`Remover filtro de ${student.name}`}
-                className="hover:text-foreground"
-              >
-                <X className="size-3" />
-              </Link>
-            </div>
-          </div>
-          <CalendarView
-            canManageLessons={false}
-            isTeacherView={false}
-            studentIds={[studentId]}
-            slotMinTime={slotMinTime}
-            slotMaxTime={slotMaxTime}
-          />
-        </div>
-      );
-    }
-  }
-
+  const { teacherIds: teacherIdsParam, active, closed } = await searchParams;
   const teacherIds = teacherIdsParam ? teacherIdsParam.split(",").filter(Boolean) : [];
   const teachers = await listActiveTeachersForSelect();
   const filteredTeachers = teacherIds

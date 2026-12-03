@@ -181,13 +181,11 @@ export function GlobalSearch() {
                   const href =
                     r.type === "Aluno" && inFinancialSection
                       ? `${r.href}?tab=financial`
-                      : r.type === "Aluno" && agendaBasePath
-                        ? `${agendaBasePath}?studentId=${r.href.split("/").pop()}`
-                        : r.type === "Professor" && agendaBasePath
-                          ? teacherFilterHref(agendaBasePath, pathname, r.href.split("/").pop()!)
-                          : r.type === "Disponível"
-                            ? teacherFilterHref(`${roleBase ?? "/admin"}/agenda`, pathname, r.href.split("/").pop()!)
-                            : r.href;
+                      : r.type === "Professor" && agendaBasePath
+                        ? teacherFilterHref(agendaBasePath, pathname, r.href.split("/").pop()!)
+                        : r.type === "Disponível"
+                          ? teacherFilterHref(`${roleBase ?? "/admin"}/agenda`, pathname, r.href.split("/").pop()!)
+                          : r.href;
                   router.push(href);
                 }}
                 className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm hover:bg-secondary"

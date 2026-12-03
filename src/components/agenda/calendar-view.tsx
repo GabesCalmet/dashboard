@@ -39,9 +39,6 @@ export function CalendarView({
   canManageLessons,
   isTeacherView,
   teacherIds,
-  studentIds,
-  slotMinTime = "07:00:00",
-  slotMaxTime,
   showViewSwitcher = true,
 }: {
   canManageLessons: boolean;
@@ -50,15 +47,6 @@ export function CalendarView({
   // lessons instead of the whole school's, e.g. accumulated from several
   // Professor search results.
   teacherIds?: string[];
-  // Admin/coordinator only — scopes to one student's own lessons instead
-  // (e.g. from an Aluno search result while already on the Agenda),
-  // independent of teacherIds above.
-  studentIds?: string[];
-  // Overridable so a single-student view can trim the time-grid to
-  // roughly when that student actually has class, instead of always
-  // showing the full day — see admin/agenda's computeStudentSlotRange.
-  slotMinTime?: string;
-  slotMaxTime?: string;
   // False for a small embedded "just show the week" view (e.g. a
   // teacher's own profile page) where Mês/Dia/Lista add nothing — only
   // the nav/title row renders, and there's no footer row to place a view
@@ -159,17 +147,14 @@ export function CalendarView({
         height="auto"
         // The week/day time-grid views start at midnight by default, which
         // is mostly empty scroll space — classes never happen before 7am,
-        // so pin the visible range to start there instead (unless trimmed
-        // further for a single student — see the slotMinTime prop).
-        slotMinTime={slotMinTime}
-        slotMaxTime={slotMaxTime}
+        // so pin the visible range to start there instead.
+        slotMinTime="07:00:00"
         // Live red line marking the current time in the week/day views,
         // same as Google Calendar — ticks on its own every minute.
         nowIndicator
         events={(info, success, failure) => {
           const teacherParam = teacherIds && teacherIds.length > 0 ? `&teacherIds=${teacherIds.join(",")}` : "";
-          const studentParam = studentIds && studentIds.length > 0 ? `&studentIds=${studentIds.join(",")}` : "";
-          fetch(`/api/lessons?start=${info.startStr}&end=${info.endStr}${teacherParam}${studentParam}`)
+          fetch(`/api/lessons?start=${info.startStr}&end=${info.endStr}${teacherParam}`)
             .then((r) => r.json())
             .then((data) => success(data.events))
             .catch(failure);
