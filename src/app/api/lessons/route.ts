@@ -69,6 +69,15 @@ export async function GET(request: NextRequest) {
       // above blockedSlotsTeacherId.
       if (teacherIds.length === 1) blockedSlotsTeacherId = teacherIds[0];
     }
+
+    // Optional — scopes down to one student instead (e.g. from an Aluno
+    // search result while already on the Agenda), independent of
+    // teacherIds above.
+    const studentIdsParam = request.nextUrl.searchParams.get("studentIds");
+    const studentIds = studentIdsParam ? studentIdsParam.split(",").filter(Boolean) : [];
+    if (studentIds.length > 0) {
+      where.studentId = { in: studentIds };
+    }
   }
 
   const blockedSlotsSource =
