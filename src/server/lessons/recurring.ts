@@ -142,8 +142,13 @@ export async function syncRecurringLessons(studentId: string) {
     // School-wide pauses (e.g. the end-of-year break) — see SchoolBreak.
     prisma.schoolBreak.findMany({ select: { startDate: true, endDate: true } }),
   ]);
+  // endDate is the day class resumes ("volta no dia"), not the last
+  // paused day — so it's excluded from the paused range itself (a
+  // strict "<", not an inclusive whole-day bound like the start side).
+  // startDate stays inclusive: the day a break is set to start on is
+  // already paused.
   function isInSchoolBreak(date: Date) {
-    return schoolBreaks.some((b) => date >= b.startDate && date <= endOfBrazilDay(b.endDate));
+    return schoolBreaks.some((b) => date >= b.startDate && date < b.endDate);
   }
 
   if (schedule.length === 0) {

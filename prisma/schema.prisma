@@ -484,13 +484,15 @@ model StudentAlertActionFlag {
 }
 
 // A school-wide pause (e.g. the end-of-year break) — no recurring lesson
-// is generated for ANY student on a date inside [startDate, endDate],
-// and syncRecurringLessons' existing "orphaned date" cleanup already
-// removes any SCHEDULED one that was generated before this break was
-// added, the same way it removes one a changed weekly schedule no
-// longer produces. A real reported lesson (anything past SCHEDULED)
-// is never touched — this only ever affects the calendar, never
-// billing/monthlyValue, per how it was asked for.
+// is generated for ANY student on a date inside [startDate, endDate) —
+// startDate itself is already paused, but endDate ("volta no dia") is
+// the first day class resumes, not the last paused day, so it's
+// excluded from the paused range. syncRecurringLessons' existing
+// "orphaned date" cleanup already removes any SCHEDULED lesson that was
+// generated before this break was added, the same way it removes one a
+// changed weekly schedule no longer produces. A real reported lesson
+// (anything past SCHEDULED) is never touched — this only ever affects
+// the calendar, never billing/monthlyValue, per how it was asked for.
 model SchoolBreak {
   id        String   @id @default(uuid())
   startDate DateTime

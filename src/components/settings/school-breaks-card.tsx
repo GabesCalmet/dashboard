@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { DateInput } from "@/components/ui/date-input";
 import { createSchoolBreak, deleteSchoolBreak } from "@/server/actions/school-breaks";
 import { useActionToast } from "@/hooks/use-action-toast";
-import { formatDate } from "@/lib/labels";
+import { formatCalendarDate } from "@/lib/labels";
 
 type SchoolBreak = { id: string; startDate: Date; endDate: Date; label: string | null };
 
@@ -83,7 +83,7 @@ function SchoolBreakRow({ schoolBreak }: { schoolBreak: SchoolBreak }) {
     <div className="flex items-center justify-between gap-3 rounded-md border px-3 py-2 text-sm">
       <div>
         <span className="font-medium">
-          {formatDate(schoolBreak.startDate)} – {formatDate(schoolBreak.endDate)}
+          {formatCalendarDate(schoolBreak.startDate)} – {formatCalendarDate(schoolBreak.endDate)}
         </span>
         {schoolBreak.label && <span className="ml-2 text-muted-foreground">{schoolBreak.label}</span>}
       </div>
