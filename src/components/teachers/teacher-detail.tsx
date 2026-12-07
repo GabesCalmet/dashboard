@@ -232,7 +232,7 @@ export function TeacherDetailView({
         {canManage && (
           <Card>
             <CardHeader>
-              <CardTitle>Previsto vs. acumulado (6 meses)</CardTitle>
+              <CardTitle>Previsto vs. acumulado (12 meses)</CardTitle>
             </CardHeader>
             <CardContent>
               <TeacherPayTrendChart data={trend} />
@@ -241,7 +241,7 @@ export function TeacherDetailView({
         )}
         <Card>
           <CardHeader>
-            <CardTitle>Aulas agendadas vs. dadas (6 meses)</CardTitle>
+            <CardTitle>Aulas agendadas vs. dadas (12 meses)</CardTitle>
           </CardHeader>
           <CardContent>
             <TeacherLessonsChart data={trend} />

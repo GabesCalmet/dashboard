@@ -154,8 +154,8 @@ export async function getFinancialOverview(year?: number, month?: number) {
     return { account, label: bankAccountLabel[account], expected: expectedAcc, received: receivedAcc };
   });
 
-  const cashFlowBuckets = Array.from({ length: 6 }).map((_, i) => {
-    const d = subMonths(viewedMonth, 5 - i);
+  const cashFlowBuckets = Array.from({ length: 12 }).map((_, i) => {
+    const d = subMonths(viewedMonth, 11 - i);
     return { start: startOfMonth(d), end: endOfMonth(d), label: format(d, "MMM") };
   });
 

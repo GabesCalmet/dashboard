@@ -96,7 +96,7 @@ export default async function AdminFinancialReceitaPage({
 
       <Card className="mt-6">
         <CardHeader>
-          <CardTitle>Fluxo de caixa — 6 meses até {monthLabel}</CardTitle>
+          <CardTitle>Fluxo de caixa — 12 meses até {monthLabel}</CardTitle>
         </CardHeader>
         <CardContent>
           <CashFlowChart data={data.cashFlow} />

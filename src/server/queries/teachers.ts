@@ -780,7 +780,7 @@ export type TeacherMonthlyPerformanceRow = Awaited<ReturnType<typeof getTeacherM
 // lesson with this teacher that month, the same lesson-driven-activity
 // proxy, for the same reason: there's no stored history of who was active
 // as of a past month, only who is active today.
-export async function getTeacherMonthlyTrend(teacherId: string, monthsBack = 6) {
+export async function getTeacherMonthlyTrend(teacherId: string, monthsBack = 12) {
   const now = brazilToday();
   const buckets = Array.from({ length: monthsBack }).map((_, i) => {
     const d = subMonths(now, monthsBack - 1 - i);
