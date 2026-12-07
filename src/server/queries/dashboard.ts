@@ -120,8 +120,8 @@ export async function getAdminDashboardData(referenceMonth?: { year: number; mon
         }))._avg.lessonsPerMonth ?? 0
       : 0;
 
-  const monthlyBuckets = Array.from({ length: 6 }).map((_, i) => {
-    const d = subMonths(viewedMonth, 5 - i);
+  const monthlyBuckets = Array.from({ length: 12 }).map((_, i) => {
+    const d = subMonths(viewedMonth, 11 - i);
     return { start: startOfMonth(d), end: endOfMonth(d), label: format(d, "MMM") };
   });
 

@@ -175,7 +175,7 @@ export default async function AdminDashboardPage({
 
       <Card className="mt-6">
         <CardHeader>
-          <CardTitle className="capitalize">Crescimento — 6 meses até {monthLabel}</CardTitle>
+          <CardTitle className="capitalize">Crescimento — 12 meses até {monthLabel}</CardTitle>
         </CardHeader>
         <CardContent>
           <GrowthChart data={data.growth} />

@@ -52,7 +52,7 @@ export default async function CoordinatorDashboardPage() {
 
       <Card className="mt-6">
         <CardHeader>
-          <CardTitle>Aulas realizadas — últimos 6 meses</CardTitle>
+          <CardTitle>Aulas realizadas — últimos 12 meses</CardTitle>
         </CardHeader>
         <CardContent>
           <GrowthChart data={data.growth} />
