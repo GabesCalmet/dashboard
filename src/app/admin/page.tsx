@@ -155,8 +155,14 @@ export default async function AdminDashboardPage({
             label="Aulas realizadas (mês)"
             value={String(data.lessonsThisMonth)}
             icon={CalendarCheck2}
+            href={`/admin/reports/lessons?month=${viewedMonth}&statuses=COMPLETED`}
           />
-          <StatCard label="Horas lecionadas (mês)" value={`${data.hoursTaught}h`} icon={Clock} />
+          <StatCard
+            label="Horas lecionadas (mês)"
+            value={`${data.hoursTaught}h`}
+            icon={Clock}
+            href={`/admin/reports/hours?month=${viewedMonth}`}
+          />
           <StatCard
             label="Cancelamentos (mês)"
             value={String(data.cancellationsThisMonth)}

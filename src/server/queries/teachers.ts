@@ -768,6 +768,37 @@ export async function getTeacherMonthlyPerformance(year: number, month: number) 
   });
 }
 
+// Per-teacher breakdown behind the admin dashboard's "Horas lecionadas
+// (mês)" tile — COMPLETED-only, same as that tile's own hoursTaught figure
+// (see getAdminDashboardData), so these rows always sum to exactly that
+// number instead of drifting from it like REALIZED_STATUSES would.
+export async function getTeacherHoursForMonth(year: number, month: number) {
+  const monthStart = new Date(year, month, 1);
+  const monthEnd = new Date(year, month + 1, 0, 23, 59, 59, 999);
+
+  const stats = await prisma.lesson.groupBy({
+    by: ["teacherId"],
+    where: { scheduledAt: { gte: monthStart, lte: monthEnd }, status: "COMPLETED" },
+    _sum: { durationMin: true },
+    _count: { _all: true },
+  });
+
+  const teachers = await prisma.teacherProfile.findMany({
+    where: { id: { in: stats.map((s) => s.teacherId) } },
+    include: { user: true },
+  });
+  const teacherById = new Map(teachers.map((t) => [t.id, t]));
+
+  return stats
+    .map((s) => ({
+      teacherId: s.teacherId,
+      teacherName: teacherById.get(s.teacherId)?.user.name ?? "—",
+      lessonsCompleted: s._count._all,
+      hoursTaught: (s._sum.durationMin ?? 0) / 60,
+    }))
+    .sort((a, b) => b.hoursTaught - a.hoursTaught);
+}
+
 export type TeacherMonthlyPerformanceRow = Awaited<ReturnType<typeof getTeacherMonthlyPerformance>>[number];
 
 // One teacher's own history over the last `monthsBack` months (oldest
