@@ -3,15 +3,16 @@ import { StudentsTable } from "@/components/students/students-table";
 import { StudentFormDialog } from "@/components/students/student-form-dialog";
 import { listStudents, listCoursesForSelect, listPlansForSelect } from "@/server/queries/students";
 import { listActiveAffiliatesForSelect } from "@/server/queries/affiliates";
-import { nextStudentNumber } from "@/lib/student-number";
+import { getNextCadastroNumber } from "@/server/queries/numbering";
 import { brazilToday } from "@/lib/timezone";
 
 export default async function CoordinatorStudentsPage() {
-  const [students, courses, plans, affiliates] = await Promise.all([
+  const [students, courses, plans, affiliates, nextNumber] = await Promise.all([
     listStudents(),
     listCoursesForSelect(),
     listPlansForSelect(),
     listActiveAffiliatesForSelect(),
+    getNextCadastroNumber(),
   ]);
 
   const today = brazilToday();
@@ -48,7 +49,7 @@ export default async function CoordinatorStudentsPage() {
             courses={courses.map((c) => ({ id: c.id, label: c.name }))}
             plans={plans.map((p) => ({ id: p.id, label: p.name }))}
             affiliates={affiliates}
-            nextStudentNumber={nextStudentNumber(rows.flatMap((r) => r.searchNames))}
+            nextStudentNumber={nextNumber}
           />
         }
       />
