@@ -528,6 +528,9 @@ model AffiliateProfile {
   userId            String   @unique
   user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   commissionPercent Decimal? @db.Decimal(5, 2)
+  // PIX key for paying this affiliate's commission — purely informational,
+  // display only, same convention as TeacherProfile.pixKey.
+  pixKey            String?
   notes             String?
   createdAt         DateTime @default(now())
 

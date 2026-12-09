@@ -17,6 +17,7 @@ export const affiliateFormSchema = z.object({
   // Contact email — optional, not used for login.
   email: z.string().email("Email inválido").optional().or(z.literal("")),
   phone: z.string().optional(),
+  pixKey: z.string().optional(),
   // The commission model isn't decided yet — left optional so an
   // affiliate can be cadastrado (and already have students linked) before
   // a percentage is settled. z.coerce.number().optional() would turn a
