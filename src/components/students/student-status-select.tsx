@@ -21,6 +21,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { DateInput } from "@/components/ui/date-input";
+import { Textarea } from "@/components/ui/textarea";
 import { updateStudentStatus } from "@/server/actions/students";
 import { studentStatusLabel } from "@/lib/labels";
 import { cn } from "@/lib/utils";
@@ -51,11 +52,12 @@ export function StudentStatusSelect({
   const [isPending, startTransition] = useTransition();
   const [pauseDialogOpen, setPauseDialogOpen] = useState(false);
   const [contactDate, setContactDate] = useState("");
+  const [note, setNote] = useState("");
 
-  function submit(value: StudentStatus, date?: string) {
+  function submit(value: StudentStatus, date?: string, pauseNote?: string) {
     startTransition(async () => {
       try {
-        await updateStudentStatus(studentId, value, date);
+        await updateStudentStatus(studentId, value, date, pauseNote);
         toast.success("Status atualizado.");
         setPauseDialogOpen(false);
       } catch (err) {
@@ -67,6 +69,7 @@ export function StudentStatusSelect({
   function handleChange(value: StudentStatus) {
     if (value === "PAUSED") {
       setContactDate("");
+      setNote("");
       setPauseDialogOpen(true);
       return;
     }
@@ -98,6 +101,15 @@ export function StudentStatusSelect({
             <Label htmlFor="pause-contact-date">Data de contato</Label>
             <DateInput id="pause-contact-date" value={contactDate} onChange={setContactDate} required />
           </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="pause-note">Observações (opcional)</Label>
+            <Textarea
+              id="pause-note"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Por que está pausando, o que foi dito, o que lembrar na hora de ligar..."
+            />
+          </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setPauseDialogOpen(false)}>
               Cancelar
@@ -105,7 +117,7 @@ export function StudentStatusSelect({
             <Button
               type="button"
               disabled={!contactDate || isPending}
-              onClick={() => submit("PAUSED", contactDate)}
+              onClick={() => submit("PAUSED", contactDate, note)}
             >
               {isPending && <Loader2 className="animate-spin" />}
               Confirmar pausa

@@ -277,7 +277,8 @@ export async function updateStudentAvatar(userId: string, avatarUrl: string) {
 export async function updateStudentStatus(
   studentId: string,
   status: StudentStatus,
-  contactDate?: string
+  contactDate?: string,
+  pauseNote?: string
 ) {
   const actor = await requireRole("ADMIN", "COORDINATOR");
   if (status === "PAUSED" && !contactDate) {
@@ -290,7 +291,11 @@ export async function updateStudentStatus(
     data: {
       status,
       ...(status === "PAUSED"
-        ? { pauseContactDate: new Date(contactDate!), pauseContactedAt: null }
+        ? {
+            pauseContactDate: new Date(contactDate!),
+            pauseContactedAt: null,
+            pauseNote: pauseNote?.trim() || null,
+          }
         : {}),
     },
   });

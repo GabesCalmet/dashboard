@@ -30,6 +30,7 @@ export default async function CoordinatorStudentsPage() {
       groupMemberNames: s.groupName ? [s.user.name, ...memberNames] : memberNames,
       pauseContactDate: s.pauseContactDate?.toISOString() ?? null,
       pauseContacted: Boolean(s.pauseContactedAt),
+      pauseNote: s.pauseNote,
       pauseContactDue:
         s.status === "PAUSED" &&
         s.pauseContactDate !== null &&

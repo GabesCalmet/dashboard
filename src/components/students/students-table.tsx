@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Loader2, CheckCircle2 } from "lucide-react";
+import { Loader2, CheckCircle2, MessageSquareText } from "lucide-react";
 import {
   Table,
   TableBody,
@@ -24,6 +24,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { markStudentContacted } from "@/server/actions/students";
 import { levelLabel, studentStatusLabel, studentStatusVariant, formatCalendarDate } from "@/lib/labels";
 import { cn } from "@/lib/utils";
@@ -50,7 +51,22 @@ type Row = {
   pauseContactDate?: string | null;
   pauseContacted?: boolean;
   pauseContactDue?: boolean;
+  // Context captured at the moment of pausing — shown as a hover tooltip
+  // so whoever makes the follow-up call can get up to speed without
+  // opening the full profile first.
+  pauseNote?: string | null;
 };
+
+function PauseNoteHint({ note }: { note: string }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <MessageSquareText className="size-3.5 shrink-0 text-muted-foreground" />
+      </TooltipTrigger>
+      <TooltipContent className="max-w-64 whitespace-pre-wrap">{note}</TooltipContent>
+    </Tooltip>
+  );
+}
 
 function ContatoCell({ row }: { row: Row }) {
   const router = useRouter();
@@ -61,6 +77,7 @@ function ContatoCell({ row }: { row: Row }) {
     return (
       <span className="flex items-center gap-1 text-sm text-muted-foreground">
         <CheckCircle2 className="size-3.5 text-success" /> Contatado
+        {row.pauseNote && <PauseNoteHint note={row.pauseNote} />}
       </span>
     );
   }
@@ -70,6 +87,7 @@ function ContatoCell({ row }: { row: Row }) {
       <span className={cn("text-xs", row.pauseContactDue ? "font-medium text-warning" : "text-muted-foreground")}>
         {row.pauseContactDate ? formatCalendarDate(row.pauseContactDate) : "—"}
       </span>
+      {row.pauseNote && <PauseNoteHint note={row.pauseNote} />}
       <Button
         type="button"
         variant="outline"

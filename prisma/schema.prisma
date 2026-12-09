@@ -378,6 +378,12 @@ model StudentProfile {
   // sets a fresh date here anyway.
   pauseContactDate       DateTime?
   pauseContactedAt       DateTime?
+  // Optional context captured at the moment of pausing (e.g. why, what
+  // they said, anything to bring up) — shown alongside the follow-up date
+  // so whoever makes that call later doesn't have to dig through history
+  // to get up to speed. Overwritten by each new pause, same as
+  // pauseContactDate above.
+  pauseNote              String?
   // Separate from the pause-specific pair above — this is the ongoing
   // "contact every active student at least once a month" check-in,
   // regardless of status. Null means never contacted at all (always
