@@ -20,7 +20,7 @@ export default async function AdminAffiliateDetailPage({
     <div>
       <PageHeader
         title={affiliate.user.name}
-        description={`@${affiliate.user.username}`}
+        description="Afiliado"
         actions={
           <div className="flex items-center gap-3">
             <AffiliateStatusActions
@@ -32,7 +32,6 @@ export default async function AdminAffiliateDetailPage({
               affiliate={{
                 id: affiliate.id,
                 name: affiliate.user.name,
-                username: affiliate.user.username,
                 email: affiliate.user.email,
                 phone: affiliate.user.phone,
                 commissionPercent: affiliate.commissionPercent ? Number(affiliate.commissionPercent) : null,

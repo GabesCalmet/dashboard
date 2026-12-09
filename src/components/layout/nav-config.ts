@@ -56,7 +56,8 @@ export const navByRole: Record<Role, NavItem[]> = {
     { label: "Materiais", href: "/student/materials", icon: BookOpenCheck },
     { label: "Configurações", href: "/student/settings", icon: Settings },
   ],
-  AFFILIATE: [{ label: "Dashboard", href: "/affiliate", icon: LayoutDashboard }],
+  // Afiliados have no portal login — nothing to navigate to.
+  AFFILIATE: [],
 };
 
 export const roleLabel: Record<Role, string> = {

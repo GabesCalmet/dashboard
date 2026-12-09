@@ -64,6 +64,10 @@ export function roleHome(role: Role) {
     case "STUDENT":
       return "/student";
     case "AFFILIATE":
-      return "/affiliate";
+      // Unreachable in practice — afiliados have no Supabase Auth
+      // identity (see createAffiliate), so this role can never actually
+      // hold a session to redirect from. Kept only so this switch stays
+      // exhaustive over Role.
+      return "/login";
   }
 }

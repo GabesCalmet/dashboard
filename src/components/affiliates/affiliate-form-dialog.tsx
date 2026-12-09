@@ -21,7 +21,6 @@ import { useActionToast } from "@/hooks/use-action-toast";
 type AffiliateDefaults = {
   id: string;
   name: string;
-  username?: string | null;
   email?: string | null;
   phone?: string | null;
   commissionPercent?: number | null;
@@ -50,7 +49,7 @@ export function AffiliateFormDialog({ affiliate }: { affiliate?: AffiliateDefaul
           <DialogDescription>
             {isEdit
               ? "Atualize as informações do afiliado."
-              : "Defina o login e a senha que o afiliado vai usar para acessar o portal."}
+              : "Afiliados não acessam o portal — apenas um registro de contato."}
           </DialogDescription>
         </DialogHeader>
 
@@ -59,40 +58,6 @@ export function AffiliateFormDialog({ affiliate }: { affiliate?: AffiliateDefaul
             <Label htmlFor="name">Nome completo</Label>
             <Input id="name" name="name" defaultValue={affiliate?.name} required />
           </div>
-
-          {isEdit ? (
-            <div className="space-y-1.5 sm:col-span-2">
-              <Label htmlFor="username">Nome de usuário (login)</Label>
-              <Input
-                id="username"
-                name="username"
-                defaultValue={affiliate?.username ?? ""}
-                placeholder="ex: maria.souza"
-                required
-              />
-              <p className="text-xs text-muted-foreground">
-                O afiliado passa a entrar com o novo nome de usuário a partir de agora — a senha não
-                muda.
-              </p>
-            </div>
-          ) : (
-            <>
-              <div className="space-y-1.5">
-                <Label htmlFor="username">Nome de usuário (login)</Label>
-                <Input id="username" name="username" placeholder="ex: maria.souza" required />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="password">Senha</Label>
-                <Input
-                  id="password"
-                  name="password"
-                  type="text"
-                  placeholder="Mínimo 6 caracteres"
-                  required
-                />
-              </div>
-            </>
-          )}
 
           <div className="space-y-1.5 sm:col-span-2">
             <Label htmlFor="email">Email de contato (opcional)</Label>

@@ -11,7 +11,6 @@ export async function listAffiliates() {
   return affiliates.map((a) => ({
     id: a.id,
     name: a.user.name,
-    username: a.user.username,
     email: a.user.email,
     phone: a.user.phone,
     active: a.user.active,

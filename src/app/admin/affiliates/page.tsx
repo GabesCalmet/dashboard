@@ -27,7 +27,9 @@ export default async function AdminAffiliatesPage() {
                     {a.active ? "Ativo" : "Inativo"}
                   </Badge>
                 </div>
-                <p className="truncate text-xs text-muted-foreground">@{a.username}</p>
+                <p className="truncate text-xs text-muted-foreground">
+                  {a.phone || a.email || "Sem contato cadastrado"}
+                </p>
                 <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
                   <span>{a.referredStudentsCount} alunos indicados</span>
                   <span>{a.commissionPercent !== null ? `${a.commissionPercent}% comissão` : "Comissão a definir"}</span>
