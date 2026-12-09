@@ -4,17 +4,17 @@ import { AffiliateFormDialog } from "@/components/affiliates/affiliate-form-dial
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { listAffiliates } from "@/server/queries/affiliates";
-import { getNextCadastroNumber } from "@/server/queries/numbering";
+import { nextStudentNumber } from "@/lib/student-number";
 
 export default async function AdminAffiliatesPage() {
-  const [affiliates, nextNumber] = await Promise.all([listAffiliates(), getNextCadastroNumber()]);
+  const affiliates = await listAffiliates();
 
   return (
     <div>
       <PageHeader
         title="Afiliados"
         description={`${affiliates.length} afiliados cadastrados`}
-        actions={<AffiliateFormDialog nextNumber={nextNumber} />}
+        actions={<AffiliateFormDialog nextNumber={nextStudentNumber(affiliates.map((a) => a.name))} />}
       />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
