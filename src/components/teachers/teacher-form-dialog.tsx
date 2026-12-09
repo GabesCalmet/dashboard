@@ -37,6 +37,7 @@ type TeacherDefaults = {
   birthDate?: string;
   birthDateYearUnknown?: boolean;
   pixKey?: string | null;
+  googleCalendarUrl?: string | null;
   notes?: string | null;
 };
 
@@ -132,6 +133,19 @@ export function TeacherFormDialog({ teacher }: { teacher?: TeacherDefaults }) {
           <div className="space-y-1.5">
             <Label htmlFor="pixKey">PIX</Label>
             <Input id="pixKey" name="pixKey" defaultValue={teacher?.pixKey ?? ""} />
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label htmlFor="googleCalendarUrl">Link do Google Calendar (opcional)</Label>
+            <Input
+              id="googleCalendarUrl"
+              name="googleCalendarUrl"
+              type="url"
+              placeholder="https://calendar.google.com/..."
+              defaultValue={teacher?.googleCalendarUrl ?? ""}
+            />
+            <p className="text-xs text-muted-foreground">
+              Mostra um botão no perfil do professor para abrir a agenda real dele no Google Calendar.
+            </p>
           </div>
 
           <MonthlyValueHistoryEditor

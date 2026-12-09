@@ -62,6 +62,7 @@ export async function createTeacher(
         birthDate: data.birthDate ? new Date(data.birthDate) : undefined,
         birthDateYearUnknown: data.birthDateYearUnknown === "true",
         pixKey: data.pixKey || null,
+        googleCalendarUrl: data.googleCalendarUrl || null,
         notes: data.notes,
       },
     });
@@ -128,6 +129,7 @@ export async function updateTeacher(
         birthDate: data.birthDate ? new Date(data.birthDate) : undefined,
         birthDateYearUnknown: data.birthDateYearUnknown === "true",
         pixKey: data.pixKey || null,
+        googleCalendarUrl: data.googleCalendarUrl || null,
         notes: data.notes,
       },
     }),
