@@ -192,19 +192,19 @@ export function StudentChargeFormDialog({
                   name="decemberAmount"
                   type="number"
                   step="0.01"
-                  min="0.01"
+                  min="0"
                   placeholder="Deixe em branco para o valor normal"
                   defaultValue={charge?.decemberAmount ?? ""}
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="januaryAmount">Janeiro (R$, opcional)</Label>
+                <Label htmlFor="januaryAmount">Janeiro (R$, opcional — 0 = isento)</Label>
                 <Input
                   id="januaryAmount"
                   name="januaryAmount"
                   type="number"
                   step="0.01"
-                  min="0.01"
+                  min="0"
                   placeholder="Deixe em branco para o valor normal"
                   defaultValue={charge?.januaryAmount ?? ""}
                 />

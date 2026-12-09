@@ -2,10 +2,13 @@ import { z } from "zod";
 
 // An optional override amount — "" (an untouched-but-rendered input) and
 // undefined (field absent, e.g. frequency is ONE_TIME so it's not even
-// rendered) both mean "no override," never 0.
+// rendered) both mean "no override, use the normal amount." 0 IS a valid
+// override here (unlike the plain `amount` field below) — it's how an
+// "isento" month (e.g. free January after a full-price December) is
+// expressed, so it must survive as 0, not get treated as blank.
 const optionalAmount = z.preprocess(
   (v) => (v === "" || v === undefined ? undefined : v),
-  z.coerce.number().min(0.01, "Valor inválido").optional()
+  z.coerce.number().min(0, "Valor inválido").optional()
 );
 
 // Mirrors expenseFormSchema — see src/lib/validation/expense.ts. The one
