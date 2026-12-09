@@ -37,6 +37,7 @@ import { DeleteStudentButton } from "@/components/students/delete-student-button
 import { MonthlyReportButton } from "@/components/students/monthly-report-button";
 import { ViewCredentialsButton } from "@/components/shared/view-credentials-button";
 import { SetPasswordButton } from "@/components/shared/set-password-button";
+import { GenerateStudentBillingButton } from "@/components/financial/generate-student-billing-button";
 import { AuditTrail } from "@/components/shared/audit-trail";
 import { StudentRescheduleAlert } from "@/components/alerts/student-reschedule-alert";
 import { studentStatusLabel, studentStatusVariant, formatDate } from "@/lib/labels";
@@ -330,6 +331,9 @@ export function StudentDetailView({
             )}
             {permissions.canEdit && <ViewCredentialsButton userId={student.userId} />}
             {permissions.canEdit && <SetPasswordButton userId={student.userId} />}
+            {permissions.showFinancial && (
+              <GenerateStudentBillingButton studentId={student.id} />
+            )}
             {permissions.canDelete && (
               <DeleteStudentButton studentId={student.id} redirectTo={basePath} />
             )}

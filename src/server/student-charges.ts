@@ -390,3 +390,25 @@ export async function createMissingPaymentsForMonth(referenceMonth: Date) {
 
   return created;
 }
+
+// The one-student counterpart to createMissingPaymentsForMonth above — for
+// when an admin needs to backfill just this student's missing rows right
+// now (e.g. after deleting one stale Payment to pick up a freshly-edited
+// decemberAmount/januaryAmount override) instead of regenerating every
+// student for one month at a time from the Receita page. Walks every
+// charge this student has through `through`, via the exact same
+// materializeStudentCharge each charge's own create/edit already calls —
+// so it's just as safe to call repeatedly, never duplicating or touching
+// an existing row. Returns how many rows were created.
+export async function createMissingPaymentsForStudent(studentId: string, through: Date) {
+  const charges = await prisma.studentCharge.findMany({
+    where: { studentId },
+    orderBy: { createdAt: "desc" },
+  });
+
+  let created = 0;
+  for (const charge of charges) {
+    created += await materializeStudentCharge(studentId, toChargeLike(charge), through);
+  }
+  return created;
+}

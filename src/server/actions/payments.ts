@@ -5,7 +5,11 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/server/audit";
 import { brazilToday } from "@/lib/timezone";
-import { getStudentChargeSlotsForMonth, createMissingPaymentsForMonth } from "@/server/student-charges";
+import {
+  getStudentChargeSlotsForMonth,
+  createMissingPaymentsForMonth,
+  createMissingPaymentsForStudent,
+} from "@/server/student-charges";
 import type { PaymentStatus, BankAccount, ChargeCategory } from "@prisma/client";
 import type { ActionState } from "@/server/actions/students";
 
@@ -384,4 +388,32 @@ export async function generateMonthlyPayments(referenceMonth: Date) {
 
   revalidatePath("/admin/financial");
   revalidatePath("/admin/financial/receita");
+}
+
+// One-student counterpart to generateMonthlyPayments above — backfills
+// every one of this student's missing Payment rows through the end of
+// next year (same horizon getStudentPaymentHistory already projects), in
+// one click from their own profile instead of regenerating one month at a
+// time, for every student, from the Receita page. Returns how many rows
+// were created.
+export async function generateMissingPaymentsForStudent(studentId: string) {
+  const actor = await requireRole("ADMIN");
+  const now = brazilToday();
+  const through = new Date(now.getFullYear() + 1, 11, 1);
+
+  const created = await createMissingPaymentsForStudent(studentId, through);
+
+  await recordAudit({
+    entityType: "Payment",
+    entityId: studentId,
+    action: "CREATE",
+    actor,
+    changes: { batch: true, studentId },
+  });
+
+  revalidatePath("/admin/financial");
+  revalidatePath("/admin/financial/receita");
+  revalidatePath(`/admin/students/${studentId}`);
+
+  return created;
 }
