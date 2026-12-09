@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useState } from "react";
 import { Loader2, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,30 +18,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { createAffiliate } from "@/server/actions/affiliates";
 import { useActionToast } from "@/hooks/use-action-toast";
 
-export function AffiliateFormDialog({
-  nextNumber,
-}: {
-  // Suggested next sequence number (same lib/student-number convention
-  // the cadastro de aluno uses) for a brand new afiliado — prefilled into
-  // Nome completo with the cursor parked at the start, so typing the
-  // actual name goes right before it.
-  nextNumber?: number | null;
-}) {
+export function AffiliateFormDialog() {
   const [state, formAction, isPending] = useActionState(createAffiliate, undefined);
   const [open, setOpen] = useState(false);
   useActionToast(state, () => setOpen(false));
-
-  const suggestedName = nextNumber ? String(nextNumber) : "";
-  const nameInputRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (open && suggestedName) {
-      const el = nameInputRef.current;
-      el?.focus();
-      el?.setSelectionRange(0, 0);
-    }
-    // Only when the dialog opens — not on every keystroke in the field.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -62,19 +42,7 @@ export function AffiliateFormDialog({
         <form action={formAction} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="space-y-1.5 sm:col-span-2">
             <Label htmlFor="name">Nome completo</Label>
-            <Input
-              id="name"
-              name="name"
-              ref={nameInputRef}
-              defaultValue={suggestedName}
-              required
-            />
-            {suggestedName && (
-              <p className="text-xs text-muted-foreground">
-                Próximo número sugerido: {suggestedName} — digite o nome antes dele, ou edite
-                livremente.
-              </p>
-            )}
+            <Input id="name" name="name" required />
           </div>
 
           <div className="space-y-1.5">
