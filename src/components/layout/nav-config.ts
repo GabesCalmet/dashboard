@@ -13,6 +13,7 @@ import {
   Library,
   ScrollText,
   Handshake,
+  AlertTriangle,
   type LucideIcon,
 } from "lucide-react";
 
@@ -24,6 +25,7 @@ export type NavItem = {
 
 export const navByRole: Record<Role, NavItem[]> = {
   ADMIN: [
+    { label: "Alertas", href: "/admin/alerts", icon: AlertTriangle },
     { label: "Dashboard", href: "/admin", icon: LayoutDashboard },
     { label: "Financeiro", href: "/admin/financial", icon: Wallet },
     { label: "Alunos", href: "/admin/students", icon: GraduationCap },
@@ -36,6 +38,7 @@ export const navByRole: Record<Role, NavItem[]> = {
     { label: "Configurações", href: "/admin/settings", icon: Settings },
   ],
   COORDINATOR: [
+    { label: "Alertas", href: "/coordinator/alerts", icon: AlertTriangle },
     { label: "Dashboard", href: "/coordinator", icon: LayoutDashboard },
     { label: "Alunos", href: "/coordinator/students", icon: GraduationCap },
     { label: "Professores", href: "/coordinator/teachers", icon: Users },

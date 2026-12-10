@@ -1,8 +1,9 @@
-import { startOfMonth, endOfMonth } from "date-fns";
+import { startOfMonth, endOfMonth, addDays } from "date-fns";
 import { prisma } from "@/lib/prisma";
 import type { LessonStatus } from "@prisma/client";
 import { reschedulableStatuses } from "@/lib/validation/lesson";
 import { brazilToday } from "@/lib/timezone";
+import { listExpensesForMonth } from "@/server/queries/expenses";
 
 // A group cadastro's own name, not the primary member's personal name —
 // every alert below is about the shared cadastro (lessons, billing, ...)
@@ -465,4 +466,58 @@ export async function getBirthdayAlerts(): Promise<BirthdayAlert[]> {
   return [...fromStudents, ...fromGroupMembers].sort((a, b) =>
     a.studentName.localeCompare(b.studentName, "pt-BR")
   );
+}
+
+// Same two Payment counts the admin dashboard itself computes (see
+// getAdminDashboardData) — split out here so the Alertas page can show
+// them without pulling in that whole heavier query (revenue, growth
+// chart, ...) just for two numbers.
+export async function getPaymentAlertCounts() {
+  const now = brazilToday();
+  const [upcomingChargesCount, latePaymentsCount] = await Promise.all([
+    prisma.payment.count({
+      where: {
+        status: { in: ["PENDING", "INVOICED"] },
+        dueDate: { gte: now, lte: addDays(now, 5) },
+        student: { status: "ACTIVE" },
+      },
+    }),
+    prisma.payment.count({
+      where: {
+        status: { notIn: ["PAID", "PAUSED"] },
+        dueDate: { lt: now },
+        student: { status: "ACTIVE" },
+      },
+    }),
+  ]);
+  return { upcomingChargesCount, latePaymentsCount };
+}
+
+// The Gastos counterpart to getPaymentAlertCounts above — a bill (Expense
+// occurrence) not yet marked Pago, due within the next 5 days (yellow,
+// "Contas a pagar") or already past its due date (red, "Contas
+// atrasadas"). Checks this month and next so a due date just past the
+// month boundary within that 5-day window is never missed. Each
+// occurrence's "due date" is its own effective date for that month (see
+// listExpensesForMonth) — dayOfMonth clamped to how long that month
+// actually is, same resolution the Gastos page itself uses.
+export async function getExpenseDueAlerts() {
+  const now = brazilToday();
+  const windowEnd = addDays(now, 5);
+  const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+
+  const [thisMonth, upcomingMonth] = await Promise.all([
+    listExpensesForMonth(now.getFullYear(), now.getMonth()),
+    listExpensesForMonth(nextMonth.getFullYear(), nextMonth.getMonth()),
+  ]);
+  const all = [...thisMonth, ...upcomingMonth];
+
+  const dueSoonCount = all.filter(
+    (e) => e.occurrenceStatus !== "PAID" && e.occurrenceDate >= now && e.occurrenceDate <= windowEnd
+  ).length;
+  const overdueCount = all.filter(
+    (e) => e.occurrenceStatus !== "PAID" && e.occurrenceDate < now
+  ).length;
+
+  return { dueSoonCount, overdueCount };
 }

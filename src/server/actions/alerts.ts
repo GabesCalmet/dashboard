@@ -47,8 +47,10 @@ export async function resolveStudentAlert(
 
   revalidatePath("/admin");
   revalidatePath("/admin/alerts");
+  revalidatePath("/admin/alerts/frequencia");
   revalidatePath("/coordinator");
   revalidatePath("/coordinator/alerts");
+  revalidatePath("/coordinator/alerts/frequencia");
 }
 
 // Pendente <-> Aguardando resposta do professor <-> Ação necessária — the
@@ -71,8 +73,8 @@ export async function setAlertBoardStatus(
     update: { status, note: trimmedNote, markedBy: actor.name, markedAt: new Date() },
   });
 
-  revalidatePath("/admin/alerts");
-  revalidatePath("/coordinator/alerts");
+  revalidatePath("/admin/alerts/frequencia");
+  revalidatePath("/coordinator/alerts/frequencia");
 }
 
 // "Alunos para entrar em contato" — contacted=true resets the 30-day

@@ -12,11 +12,6 @@ import {
   TrendingDown,
   Receipt,
   BarChart3,
-  AlertTriangle,
-  CircleAlert,
-  CalendarClock,
-  Cake,
-  Phone,
 } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatCard } from "@/components/shared/stat-card";
@@ -25,7 +20,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { MonthNav } from "@/components/financial/month-nav";
 import { SweepLatePaymentsButton } from "@/components/financial/sweep-late-payments-button";
 import { getAdminDashboardData } from "@/server/queries/dashboard";
-import { getAttendanceAlerts, getBirthdayAlerts, getContactAlerts } from "@/server/queries/alerts";
 import { getFinancialSummary } from "@/server/queries/financial";
 import { formatCurrency } from "@/lib/labels";
 import { monthParam, parseMonthParam } from "@/lib/month-param";
@@ -37,15 +31,10 @@ export default async function AdminDashboardPage({
 }) {
   const { month: monthParamValue } = await searchParams;
   const { year, month } = parseMonthParam(monthParamValue);
-  const [data, alerts, birthdayAlerts, contactAlerts, financialSummary] = await Promise.all([
+  const [data, financialSummary] = await Promise.all([
     getAdminDashboardData({ year, month }),
-    getAttendanceAlerts(),
-    getBirthdayAlerts(),
-    getContactAlerts(),
     getFinancialSummary(year, month),
   ]);
-  const contactDueCount = contactAlerts.filter((a) => a.isDue).length;
-  const hasRedAlert = alerts.some((a) => a.severity === "RED");
   const viewedMonth = monthParam(year, month);
   const monthLabel = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric" }).format(
     new Date(year, month, 1)
@@ -58,44 +47,6 @@ export default async function AdminDashboardPage({
         description="Visão geral da Upfront English School."
         actions={<SweepLatePaymentsButton />}
       />
-
-      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        <StatCard
-          label="Cobranças"
-          value={String(data.upcomingChargesCount)}
-          icon={CalendarClock}
-          tone={data.upcomingChargesCount > 0 ? "warning" : undefined}
-          href="/admin/financial/cobrancas"
-        />
-        <StatCard
-          label="Pagamentos atrasados"
-          value={String(data.latePaymentsCount)}
-          icon={CircleAlert}
-          tone={data.latePaymentsCount > 0 ? "danger" : undefined}
-          href="/admin/financial/atrasados"
-        />
-        <StatCard
-          label="Alertas de frequência"
-          value={String(alerts.length)}
-          icon={AlertTriangle}
-          tone={alerts.length === 0 ? undefined : hasRedAlert ? "danger" : "warning"}
-          href="/admin/alerts"
-        />
-        <StatCard
-          label="Aniversários hoje"
-          value={String(birthdayAlerts.length)}
-          icon={Cake}
-          tone={birthdayAlerts.length > 0 ? "success" : undefined}
-          href="/admin/alerts/birthdays"
-        />
-        <StatCard
-          label="Alunos para entrar em contato"
-          value={String(contactDueCount)}
-          icon={Phone}
-          tone={contactDueCount > 0 ? "warning" : undefined}
-          href="/admin/alerts/contact"
-        />
-      </div>
 
       <div className="mb-4">
         <MonthNav basePath="/admin" year={year} month={month} />
