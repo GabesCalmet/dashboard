@@ -1,4 +1,4 @@
-import { addDays } from "date-fns";
+import { addDays, differenceInCalendarDays } from "date-fns";
 import { prisma } from "@/lib/prisma";
 import { brazilToday } from "@/lib/timezone";
 import { expenseTotalForMonth, expenseRealizedForMonth } from "@/server/queries/financial";
@@ -122,7 +122,8 @@ export async function getDueSoonExpenses() {
 
   return [...thisMonth, ...upcoming]
     .filter((e) => e.occurrenceStatus !== "PAID" && e.occurrenceDate >= now && e.occurrenceDate <= windowEnd)
-    .sort((a, b) => a.occurrenceDate.getTime() - b.occurrenceDate.getTime());
+    .sort((a, b) => a.occurrenceDate.getTime() - b.occurrenceDate.getTime())
+    .map((e) => ({ ...e, daysUntilDue: differenceInCalendarDays(e.occurrenceDate, now) }));
 }
 
 // Every unpaid bill whose due date has already passed, from ANY month, not

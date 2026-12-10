@@ -41,6 +41,7 @@ export default async function AdminGastosDueSoonPage() {
           amountOverrideNote: e.amountOverrideNote,
           effectiveBankAccount: e.effectiveBankAccount,
           bankAccountOverride: e.bankAccountOverride,
+          daysUntilDue: e.daysUntilDue,
         }))}
       />
     </div>

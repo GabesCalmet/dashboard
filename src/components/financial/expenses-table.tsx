@@ -28,6 +28,7 @@ import { ExpenseFormDialog } from "@/components/financial/expense-form-dialog";
 import { ExpenseOccurrenceStatusSelect } from "@/components/financial/expense-occurrence-status-select";
 import { ExpenseAmountOverrideButton } from "@/components/financial/expense-amount-override-dialog";
 import { ExpenseBankAccountSelect } from "@/components/financial/expense-bank-account-select";
+import { dueInLabel } from "@/components/financial/upcoming-charges-table";
 import { PartnerPayoutCell } from "@/components/financial/partner-payout-cell";
 import type { PayoutEntryData } from "@/components/financial/payout-entry";
 import {
@@ -69,6 +70,12 @@ type Row = {
   // months of the same recurring expense.
   effectiveBankAccount: BankAccount;
   bankAccountOverride: BankAccount | null;
+  // Set only by the Contas a pagar page (see getDueSoonExpenses) — shows
+  // the same "Vence hoje"/"Vence em X dias" badge Cobranças already uses,
+  // right next to the date. Undefined everywhere else (the regular
+  // month-by-month Gastos view), where every row's own calendar date
+  // already says enough on its own.
+  daysUntilDue?: number;
 };
 
 // Joe/Gabriel's own monthly payout — not an Expense row at all (see the
@@ -197,6 +204,11 @@ export function ExpensesTable({
                 {formatCalendarDate(e.occurrenceDate)}
                 {e.frequency === "RECURRING" &&
                   ` (recorrente${e.endDate ? `, até ${formatCalendarDate(e.endDate)}` : ""})`}
+                {e.daysUntilDue !== undefined && (
+                  <Badge variant="warning" className="ml-1.5">
+                    {dueInLabel(e.daysUntilDue)}
+                  </Badge>
+                )}
                 {e.frequency === "RECURRING" && (
                   <Badge variant={ended ? "outline" : "success"} className="ml-1.5">
                     {ended ? "Encerrado" : "Ativo"}
@@ -331,9 +343,16 @@ export function ExpensesTable({
                     <Badge variant="outline">{expenseFrequencyLabel[e.frequency]}</Badge>
                   </TableCell>
                   <TableCell className="text-sm text-muted-foreground">
-                    {formatCalendarDate(e.occurrenceDate)}
-                    {e.frequency === "RECURRING" &&
-                      ` (recorrente${e.endDate ? `, até ${formatCalendarDate(e.endDate)}` : ""})`}
+                    <div className="flex items-center gap-1.5">
+                      <span>
+                        {formatCalendarDate(e.occurrenceDate)}
+                        {e.frequency === "RECURRING" &&
+                          ` (recorrente${e.endDate ? `, até ${formatCalendarDate(e.endDate)}` : ""})`}
+                      </span>
+                      {e.daysUntilDue !== undefined && (
+                        <Badge variant="warning">{dueInLabel(e.daysUntilDue)}</Badge>
+                      )}
+                    </div>
                   </TableCell>
                   <TableCell>
                     {e.frequency === "RECURRING" ? (

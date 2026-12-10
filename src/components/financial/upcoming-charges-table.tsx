@@ -35,7 +35,7 @@ type Row = {
   status: PaymentStatus;
 };
 
-function dueInLabel(days: number) {
+export function dueInLabel(days: number) {
   if (days === 0) return "Vence hoje";
   if (days === 1) return "Vence amanhã";
   return `Vence em ${days} dias`;
