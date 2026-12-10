@@ -428,21 +428,22 @@ type PausedChargeSnapshot = {
   januaryAmount: number | null;
 };
 
-// Called from updateStudentStatus the moment a student is set to PAUSED —
-// stops every currently-open RECURRING charge right away (endDate'd to
-// the last month still owed: this month if billCurrentMonth, otherwise
-// last month) and snapshots each one onto StudentProfile.pausedCharges so
-// resumeStudentBilling can recreate it later. Deliberately doesn't know or
-// guess a resume date — billing only ever comes back when an admin
-// actually sets the student back to ACTIVE, not on any date set here. A
-// charge that's already scheduled to end before the cutoff is left alone
-// — nothing to pause. ONE_TIME charges are never touched (a one-off fee
-// isn't part of the ongoing mensalidade this is meant to pause). Every
-// not-yet-paid Payment row from here on (any future month, not just this
-// one — e.g. generated ahead of time) is deleted too, so nothing bills
-// while paused; a PAID row is real history and is never touched, same
-// principle as everywhere else Payment rows get cleaned up in this app.
-export async function pauseStudentBillingNow(studentId: string, billCurrentMonth: boolean) {
+// Shared by pauseStudentBillingNow and cancelStudentBillingNow — stops
+// every currently-open RECURRING charge right away (endDate'd to the last
+// month still owed: this month if billCurrentMonth, otherwise last month)
+// and deletes every not-yet-paid Payment row from that point on (any
+// future month, not just this one — e.g. generated ahead of time), so
+// nothing bills going forward either way; a PAID row is real history and
+// is never touched, same principle as everywhere else Payment rows get
+// cleaned up in this app. A charge that's already scheduled to end before
+// the cutoff is left alone — nothing to do. ONE_TIME charges are never
+// touched (a one-off fee isn't part of the ongoing mensalidade either of
+// these stop). Returns each stopped charge's own details, verbatim minus
+// date/endDate, for the caller to snapshot (or not).
+async function stopStudentBillingCharges(
+  studentId: string,
+  billCurrentMonth: boolean
+): Promise<PausedChargeSnapshot[]> {
   const now = brazilToday();
   const thisMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
   // First month with no billing at all, going forward with no end in sight.
@@ -456,7 +457,7 @@ export async function pauseStudentBillingNow(studentId: string, billCurrentMonth
     where: { studentId, frequency: "RECURRING" },
   });
 
-  const snapshot: PausedChargeSnapshot[] = [];
+  const stopped: PausedChargeSnapshot[] = [];
   for (const c of charges) {
     // Already scheduled to end before the cutoff even arrives — nothing to do.
     const dueDay = c.dueDay ?? 10;
@@ -467,7 +468,7 @@ export async function pauseStudentBillingNow(studentId: string, billCurrentMonth
       data: { endDate: oldChargeEndDate },
     });
 
-    snapshot.push({
+    stopped.push({
       payerName: c.payerName,
       description: c.description,
       amount: Number(c.amount),
@@ -488,12 +489,44 @@ export async function pauseStudentBillingNow(studentId: string, billCurrentMonth
     });
   }
 
+  return stopped;
+}
+
+// Called from updateStudentStatus the moment a student is set to PAUSED —
+// stops billing (see stopStudentBillingCharges) and snapshots what was
+// stopped onto StudentProfile.pausedCharges so resumeStudentBilling can
+// recreate it later. Deliberately doesn't know or guess a resume date —
+// billing only ever comes back when an admin actually sets the student
+// back to ACTIVE, not on any date set here.
+export async function pauseStudentBillingNow(studentId: string, billCurrentMonth: boolean) {
+  const stopped = await stopStudentBillingCharges(studentId, billCurrentMonth);
+
   await prisma.studentProfile.update({
     where: { id: studentId },
-    data: { pausedCharges: snapshot as unknown as Prisma.InputJsonValue },
+    data: { pausedCharges: stopped as unknown as Prisma.InputJsonValue },
   });
 
-  return snapshot.length;
+  return stopped.length;
+}
+
+// Called from updateStudentStatus the moment a student is set to
+// CANCELED — stops billing the exact same way pausing does (see
+// stopStudentBillingCharges), but takes no snapshot: a cancellation is a
+// hard stop, not a freeze. If this student is ever re-enrolled later,
+// nothing auto-restores — the teacher/price/schedule all have to be set
+// up fresh, same as any other brand-new cadastro. Also clears any
+// pausedCharges a still-open earlier pause had left behind, so a
+// paused-then-canceled student can never resume into a charge from before
+// the cancellation either.
+export async function cancelStudentBillingNow(studentId: string, billCurrentMonth: boolean) {
+  const stopped = await stopStudentBillingCharges(studentId, billCurrentMonth);
+
+  await prisma.studentProfile.update({
+    where: { id: studentId },
+    data: { pausedCharges: [] },
+  });
+
+  return stopped.length;
 }
 
 // Called from updateStudentStatus the moment a PAUSED student is set back

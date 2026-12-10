@@ -72,7 +72,9 @@ function ContatoCell({ row }: { row: Row }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
-  if (row.status !== "PAUSED") return <span className="text-sm text-muted-foreground">—</span>;
+  if (row.status !== "PAUSED" && row.status !== "CANCELED") {
+    return <span className="text-sm text-muted-foreground">—</span>;
+  }
   if (row.pauseContacted) {
     return (
       <span className="flex items-center gap-1 text-sm text-muted-foreground">

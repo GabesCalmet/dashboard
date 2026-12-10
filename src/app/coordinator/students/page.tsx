@@ -32,7 +32,7 @@ export default async function CoordinatorStudentsPage() {
       pauseContacted: Boolean(s.pauseContactedAt),
       pauseNote: s.pauseNote,
       pauseContactDue:
-        s.status === "PAUSED" &&
+        (s.status === "PAUSED" || s.status === "CANCELED") &&
         s.pauseContactDate !== null &&
         s.pauseContactDate <= today &&
         s.pauseContactedAt === null,

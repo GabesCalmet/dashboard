@@ -22,7 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { DateInput } from "@/components/ui/date-input";
 import { Textarea } from "@/components/ui/textarea";
-import { updateStudentStatus, scheduleStudentPause } from "@/server/actions/students";
+import { updateStudentStatus, scheduleStudentStatusChange } from "@/server/actions/students";
 import { studentStatusLabel } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 import type { StudentStatus } from "@prisma/client";
@@ -45,21 +45,51 @@ function monthLabelFor(dateStr: string) {
 
 const currentMonthLabel = new Intl.DateTimeFormat("pt-BR", { month: "long" }).format(new Date());
 
+const copyByTarget = {
+  PAUSED: {
+    dialogTitle: "Pausar aluno",
+    whenLabel: "Quando pausar?",
+    confirmNow: "Confirmar pausa",
+    confirmLater: "Agendar pausa",
+    billingNoteNow:
+      "As cobranças ficam paradas até você marcar este aluno como Ativo de novo — a Data de " +
+      "contato abaixo é só um lembrete para ligar, não precisa coincidir com a volta.",
+    billingNoteLater: "As cobranças param nesse mês e voltam sozinhas só quando o aluno for marcado como Ativo de novo.",
+    scheduledToastVerb: "Pausa agendada",
+  },
+  CANCELED: {
+    dialogTitle: "Cancelar aluno",
+    whenLabel: "Quando cancelar?",
+    confirmNow: "Confirmar cancelamento",
+    confirmLater: "Agendar cancelamento",
+    billingNoteNow:
+      "Diferente de uma pausa, isto é definitivo: as cobranças param e não voltam sozinhas — " +
+      "se o aluno voltar um dia, o professor e o valor precisam ser recadastrados do zero.",
+    billingNoteLater:
+      "Diferente de uma pausa, isto é definitivo: as cobranças param nesse mês e não voltam " +
+      "sozinhas — se o aluno voltar um dia, precisa ser recadastrado do zero.",
+    scheduledToastVerb: "Cancelamento agendado",
+  },
+} as const;
+
 // Ativo/Pausado/Cancelado, moved out of the cadastro edit form onto its
 // own selector next to the student's name — see updateStudentStatus.
-// Picking Pausado opens a small dialog asking when to follow up again
-// (required) before the change actually goes through — the Select's own
-// value stays bound to the real server status, so canceling that dialog
-// just leaves it showing whatever it already was. The dialog's first
-// choice is WHEN the pause itself should take effect: right away (the
-// usual case), or a known future date — scheduleStudentPause saves that
-// without touching status/billing/lessons yet, and the daily cron applies
-// it the moment the date arrives (see applyDueScheduledPauses).
+// Picking Pausado or Cancelado opens a small dialog asking when to follow
+// up again (required) before the change actually goes through — the
+// Select's own value stays bound to the real server status, so canceling
+// that dialog just leaves it showing whatever it already was. The
+// dialog's first choice is WHEN it should take effect: right away, or a
+// known future date — scheduleStudentStatusChange saves that without
+// touching status/billing/lessons yet, and the daily cron applies it the
+// moment the date arrives (see applyDueScheduledStatusChanges). The two
+// targets share this exact same dialog; the only real difference is what
+// happens to billing (pausing freezes it for later, canceling ends it for
+// good — see pauseStudentBillingNow/cancelStudentBillingNow).
 export function StudentStatusSelect({
   studentId,
   status,
-  // Only admin sees (and can act on) the billing side of a pause — a
-  // coordinator pausing a student still gets the dialog, just without the
+  // Only admin sees (and can act on) the billing side — a coordinator
+  // pausing/canceling a student still gets the dialog, just without the
   // "Cobrar este mês?" choice, since updateStudentStatus itself only ever
   // touches billing for an ADMIN actor.
   showBillingChoice = false,
@@ -69,23 +99,24 @@ export function StudentStatusSelect({
   showBillingChoice?: boolean;
 }) {
   const [isPending, startTransition] = useTransition();
-  const [pauseDialogOpen, setPauseDialogOpen] = useState(false);
+  const [dialogTarget, setDialogTarget] = useState<"PAUSED" | "CANCELED" | null>(null);
   const [when, setWhen] = useState<"now" | "later">("now");
-  const [pauseDate, setPauseDate] = useState("");
+  const [statusDate, setStatusDate] = useState("");
   const [contactDate, setContactDate] = useState("");
   const [note, setNote] = useState("");
   const [billThatMonth, setBillThatMonth] = useState(true);
 
-  const billMonthLabel = when === "later" && pauseDate ? monthLabelFor(pauseDate) : currentMonthLabel;
+  const copy = dialogTarget ? copyByTarget[dialogTarget] : null;
+  const billMonthLabel = when === "later" && statusDate ? monthLabelFor(statusDate) : currentMonthLabel;
 
   function handleChange(value: StudentStatus) {
-    if (value === "PAUSED") {
+    if (value === "PAUSED" || value === "CANCELED") {
+      setDialogTarget(value);
       setWhen("now");
-      setPauseDate("");
+      setStatusDate("");
       setContactDate("");
       setNote("");
       setBillThatMonth(true);
-      setPauseDialogOpen(true);
       return;
     }
     startTransition(async () => {
@@ -98,36 +129,39 @@ export function StudentStatusSelect({
     });
   }
 
-  function confirmPause() {
+  function confirm() {
+    if (!dialogTarget) return;
+    const target = dialogTarget;
     startTransition(async () => {
       try {
         if (when === "later") {
-          await scheduleStudentPause(
+          await scheduleStudentStatusChange(
             studentId,
-            pauseDate,
+            target,
+            statusDate,
             contactDate,
             note,
             showBillingChoice ? billThatMonth : undefined
           );
-          toast.success(`Pausa agendada para ${pauseDate.split("-").reverse().join("/")}.`);
+          toast.success(`${copyByTarget[target].scheduledToastVerb} para ${statusDate.split("-").reverse().join("/")}.`);
         } else {
           await updateStudentStatus(
             studentId,
-            "PAUSED",
+            target,
             contactDate,
             note,
             showBillingChoice ? billThatMonth : undefined
           );
           toast.success("Status atualizado.");
         }
-        setPauseDialogOpen(false);
+        setDialogTarget(null);
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "Erro ao atualizar status.");
       }
     });
   }
 
-  const canConfirm = when === "later" ? Boolean(pauseDate && contactDate) : Boolean(contactDate);
+  const canConfirm = when === "later" ? Boolean(statusDate && contactDate) : Boolean(contactDate);
 
   return (
     <>
@@ -144,97 +178,99 @@ export function StudentStatusSelect({
         </SelectContent>
       </Select>
 
-      <Dialog open={pauseDialogOpen} onOpenChange={setPauseDialogOpen}>
+      <Dialog open={dialogTarget !== null} onOpenChange={(open) => !open && setDialogTarget(null)}>
         <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Pausar aluno</DialogTitle>
-            <DialogDescription>
-              {when === "later"
-                ? "Fica tudo como está até a data escolhida — nada muda agora."
-                : "Quando devemos entrar em contato novamente?"}
-            </DialogDescription>
-          </DialogHeader>
+          {copy && (
+            <>
+              <DialogHeader>
+                <DialogTitle>{copy.dialogTitle}</DialogTitle>
+                <DialogDescription>
+                  {when === "later"
+                    ? "Fica tudo como está até a data escolhida — nada muda agora."
+                    : "Quando devemos entrar em contato novamente?"}
+                </DialogDescription>
+              </DialogHeader>
 
-          <div className="space-y-1.5">
-            <Label>Quando pausar?</Label>
-            <div className="flex gap-2">
-              <Button
-                type="button"
-                variant={when === "now" ? "default" : "outline"}
-                size="sm"
-                onClick={() => setWhen("now")}
-              >
-                Agora
-              </Button>
-              <Button
-                type="button"
-                variant={when === "later" ? "default" : "outline"}
-                size="sm"
-                onClick={() => setWhen("later")}
-              >
-                Em uma data futura
-              </Button>
-            </div>
-          </div>
-
-          {when === "later" && (
-            <div className="space-y-1.5">
-              <Label htmlFor="pause-start-date">Pausar a partir de</Label>
-              <DateInput id="pause-start-date" value={pauseDate} onChange={setPauseDate} required />
-            </div>
-          )}
-
-          {showBillingChoice && (
-            <div className="space-y-1.5">
-              <Label className="capitalize">Cobrar {billMonthLabel} deste aluno?</Label>
-              <div className="flex gap-2">
-                <Button
-                  type="button"
-                  variant={billThatMonth ? "default" : "outline"}
-                  size="sm"
-                  onClick={() => setBillThatMonth(true)}
-                >
-                  Sim
-                </Button>
-                <Button
-                  type="button"
-                  variant={!billThatMonth ? "default" : "outline"}
-                  size="sm"
-                  onClick={() => setBillThatMonth(false)}
-                >
-                  Não
-                </Button>
+              <div className="space-y-1.5">
+                <Label>{copy.whenLabel}</Label>
+                <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    variant={when === "now" ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => setWhen("now")}
+                  >
+                    Agora
+                  </Button>
+                  <Button
+                    type="button"
+                    variant={when === "later" ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => setWhen("later")}
+                  >
+                    Em uma data futura
+                  </Button>
+                </div>
               </div>
-              <p className="text-xs text-muted-foreground">
-                {when === "later"
-                  ? "As cobranças param nesse mês e voltam sozinhas só quando o aluno for marcado como Ativo de novo."
-                  : "As cobranças ficam paradas até você marcar este aluno como Ativo de novo — a Data de contato abaixo é só um lembrete para ligar, não precisa coincidir com a volta."}
-              </p>
-            </div>
-          )}
 
-          <div className="space-y-1.5">
-            <Label htmlFor="pause-contact-date">Data de contato</Label>
-            <DateInput id="pause-contact-date" value={contactDate} onChange={setContactDate} required />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="pause-note">Observações (opcional)</Label>
-            <Textarea
-              id="pause-note"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="Por que está pausando, o que foi dito, o que lembrar na hora de ligar..."
-            />
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setPauseDialogOpen(false)}>
-              Cancelar
-            </Button>
-            <Button type="button" disabled={!canConfirm || isPending} onClick={confirmPause}>
-              {isPending && <Loader2 className="animate-spin" />}
-              {when === "later" ? "Agendar pausa" : "Confirmar pausa"}
-            </Button>
-          </DialogFooter>
+              {when === "later" && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="status-start-date">A partir de</Label>
+                  <DateInput id="status-start-date" value={statusDate} onChange={setStatusDate} required />
+                </div>
+              )}
+
+              {showBillingChoice && (
+                <div className="space-y-1.5">
+                  <Label className="capitalize">Cobrar {billMonthLabel} deste aluno?</Label>
+                  <div className="flex gap-2">
+                    <Button
+                      type="button"
+                      variant={billThatMonth ? "default" : "outline"}
+                      size="sm"
+                      onClick={() => setBillThatMonth(true)}
+                    >
+                      Sim
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={!billThatMonth ? "default" : "outline"}
+                      size="sm"
+                      onClick={() => setBillThatMonth(false)}
+                    >
+                      Não
+                    </Button>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {when === "later" ? copy.billingNoteLater : copy.billingNoteNow}
+                  </p>
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <Label htmlFor="status-contact-date">Data de contato</Label>
+                <DateInput id="status-contact-date" value={contactDate} onChange={setContactDate} required />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="status-note">Observações (opcional)</Label>
+                <Textarea
+                  id="status-note"
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder="Motivo, o que foi dito, o que lembrar na hora de ligar..."
+                />
+              </div>
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setDialogTarget(null)}>
+                  Cancelar
+                </Button>
+                <Button type="button" disabled={!canConfirm || isPending} onClick={confirm}>
+                  {isPending && <Loader2 className="animate-spin" />}
+                  {when === "later" ? copy.confirmLater : copy.confirmNow}
+                </Button>
+              </DialogFooter>
+            </>
+          )}
         </DialogContent>
       </Dialog>
     </>

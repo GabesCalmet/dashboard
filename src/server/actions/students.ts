@@ -17,7 +17,11 @@ import {
 } from "@/lib/validation/student";
 import { levelOrder } from "@/lib/labels";
 import { syncRecurringLessons } from "@/server/lessons/recurring";
-import { pauseStudentBillingNow, resumeStudentBilling } from "@/server/student-charges";
+import {
+  pauseStudentBillingNow,
+  cancelStudentBillingNow,
+  resumeStudentBilling,
+} from "@/server/student-charges";
 import { brazilToday } from "@/lib/timezone";
 
 export type ActionState = { error?: string; success?: string; tempPassword?: string } | undefined;
@@ -273,18 +277,20 @@ export async function updateStudentAvatar(userId: string, avatarUrl: string) {
 // Ativo/Pausado/Cancelado, standalone — moved out of the cadastro edit
 // form entirely onto its own selector next to the student's name (see
 // StudentStatusSelect), so it can be changed without opening "Editar
-// aluno" at all. Pausing always requires a follow-up contact date — see
-// pauseContactDate on the schema — which resets pauseContactedAt so the
-// new pause starts its own fresh reminder.
+// aluno" at all. Pausing or canceling always requires a follow-up contact
+// date — see pauseContactDate on the schema (shared by both statuses,
+// despite the name) — which resets pauseContactedAt so each one starts
+// its own fresh reminder.
 export async function updateStudentStatus(
   studentId: string,
   status: StudentStatus,
   contactDate?: string,
-  pauseNote?: string,
+  note?: string,
   billCurrentMonth?: boolean
 ) {
   const actor = await requireRole("ADMIN", "COORDINATOR");
-  if (status === "PAUSED" && !contactDate) {
+  const isStopping = status === "PAUSED" || status === "CANCELED";
+  if (isStopping && !contactDate) {
     throw new Error("Informe a data para entrar em contato novamente.");
   }
   const before = await prisma.studentProfile.findUniqueOrThrow({ where: { id: studentId } });
@@ -293,11 +299,11 @@ export async function updateStudentStatus(
     where: { id: studentId },
     data: {
       status,
-      ...(status === "PAUSED"
+      ...(isStopping
         ? {
             pauseContactDate: new Date(contactDate!),
             pauseContactedAt: null,
-            pauseNote: pauseNote?.trim() || null,
+            pauseNote: note?.trim() || null,
           }
         : {}),
     },
@@ -310,27 +316,29 @@ export async function updateStudentStatus(
     actor,
     changes: {
       status: [before.status, status],
-      ...(status === "PAUSED" ? { pauseContactDate: contactDate } : {}),
+      ...(isStopping ? { pauseContactDate: contactDate } : {}),
     },
   });
 
-  // Billing side of a pause/resume — admin-only (a coordinator can still
-  // pause or reactivate a student, just without touching Financeiro, which
-  // they don't have access to at all otherwise). Billing never comes back
-  // on its own on some date — only the moment an admin actually flips the
-  // status back to ACTIVE here, same "everything comes back to life
-  // together" moment as the lesson resync below.
+  // Billing side — admin-only (a coordinator can still pause/cancel/
+  // reactivate a student, just without touching Financeiro, which they
+  // don't have access to at all otherwise). Pausing freezes billing (it
+  // comes back, same price/everything, only the moment an admin flips the
+  // status back to ACTIVE — see resumeStudentBilling); canceling stops it
+  // for good, with nothing kept to restore later.
   if (actor.role === "ADMIN") {
     if (status === "PAUSED") {
       await pauseStudentBillingNow(studentId, billCurrentMonth ?? true);
+    } else if (status === "CANCELED") {
+      await cancelStudentBillingNow(studentId, billCurrentMonth ?? true);
     } else if (status === "ACTIVE" && before.status === "PAUSED") {
       await resumeStudentBilling(studentId);
     }
   }
 
-  // Right away, not just on the next cron/manual sync — pausing should
-  // immediately clear this student's future recurring lessons (and coming
-  // back off PAUSED should immediately regenerate them), same as
+  // Right away, not just on the next cron/manual sync — pausing/canceling
+  // should immediately clear this student's future recurring lessons (and
+  // coming back off PAUSED should immediately regenerate them), same as
   // syncRecurringLessons already does for any other status, it just
   // wasn't being called from here.
   await syncRecurringLessons(studentId);
@@ -347,34 +355,36 @@ export async function updateStudentStatus(
 
 // Known about in advance ("they'll stop in January") but deliberately
 // doesn't touch status/billing/lessons yet — just saves the same choices
-// the Pausar aluno dialog would otherwise apply immediately, for
-// applyDueScheduledPauses (the daily cron) to actually carry out once
-// pauseDate arrives. billThatMonth is omitted by a coordinator (no
+// the Pausar/Cancelar aluno dialog would otherwise apply immediately, for
+// applyDueScheduledStatusChanges (the daily cron) to actually carry out
+// once statusDate arrives. billThatMonth is omitted by a coordinator (no
 // billing access) and stored as null — meaning "don't touch billing when
-// this fires," same as pausing directly as a coordinator does today.
-export async function scheduleStudentPause(
+// this fires," same as acting directly as a coordinator does today.
+export async function scheduleStudentStatusChange(
   studentId: string,
-  pauseDate: string,
+  targetStatus: "PAUSED" | "CANCELED",
+  statusDate: string,
   contactDate: string,
-  pauseNote?: string,
+  note?: string,
   billThatMonth?: boolean
 ) {
   const actor = await requireRole("ADMIN", "COORDINATOR");
-  if (!pauseDate) throw new Error("Informe a data em que a pausa deve começar.");
+  if (!statusDate) throw new Error("Informe a data em que isso deve acontecer.");
   if (!contactDate) throw new Error("Informe a data para entrar em contato novamente.");
 
-  const scheduledFor = new Date(pauseDate);
+  const scheduledFor = new Date(statusDate);
   if (scheduledFor <= brazilToday()) {
-    throw new Error("A data da pausa precisa ser no futuro — para pausar agora, escolha \"Agora\".");
+    throw new Error('A data precisa ser no futuro — para aplicar agora, escolha "Agora".');
   }
 
   await prisma.studentProfile.update({
     where: { id: studentId },
     data: {
-      scheduledPauseDate: scheduledFor,
-      scheduledPauseContactDate: new Date(contactDate),
-      scheduledPauseNote: pauseNote?.trim() || null,
-      scheduledPauseBillThatMonth: actor.role === "ADMIN" ? (billThatMonth ?? true) : null,
+      scheduledStatusDate: scheduledFor,
+      scheduledStatusTarget: targetStatus,
+      scheduledStatusContactDate: new Date(contactDate),
+      scheduledStatusNote: note?.trim() || null,
+      scheduledStatusBillThatMonth: actor.role === "ADMIN" ? (billThatMonth ?? true) : null,
     },
   });
 
@@ -383,7 +393,7 @@ export async function scheduleStudentPause(
     entityId: studentId,
     action: "UPDATE",
     actor,
-    changes: { scheduledPauseDate: pauseDate },
+    changes: { scheduledStatusDate: statusDate, scheduledStatusTarget: targetStatus },
   });
 
   revalidatePath("/admin/students");
@@ -392,16 +402,17 @@ export async function scheduleStudentPause(
   revalidatePath(`/coordinator/students/${studentId}`);
 }
 
-export async function cancelScheduledPause(studentId: string) {
+export async function cancelScheduledStatusChange(studentId: string) {
   const actor = await requireRole("ADMIN", "COORDINATOR");
 
   await prisma.studentProfile.update({
     where: { id: studentId },
     data: {
-      scheduledPauseDate: null,
-      scheduledPauseContactDate: null,
-      scheduledPauseNote: null,
-      scheduledPauseBillThatMonth: null,
+      scheduledStatusDate: null,
+      scheduledStatusTarget: null,
+      scheduledStatusContactDate: null,
+      scheduledStatusNote: null,
+      scheduledStatusBillThatMonth: null,
     },
   });
 
@@ -410,7 +421,7 @@ export async function cancelScheduledPause(studentId: string) {
     entityId: studentId,
     action: "UPDATE",
     actor,
-    changes: { scheduledPauseDate: "canceled" },
+    changes: { scheduledStatusDate: "canceled" },
   });
 
   revalidatePath("/admin/students");
@@ -420,37 +431,47 @@ export async function cancelScheduledPause(studentId: string) {
 }
 
 // Run by the daily cron (/api/cron/mark-late-payments) — does exactly what
-// confirming the Pausar aluno dialog would have done on this exact day,
-// for every student whose scheduledPauseDate has arrived, using whatever
-// was saved when it was scheduled. No audit entry, same convention as
-// every other cron-driven bulk change in this app (createMissingPayments-
-// ForMonth, syncAllRecurringLessons) — audit is for an admin/coordinator's
-// own explicit actions. Returns how many were applied.
-export async function applyDueScheduledPauses() {
+// confirming the Pausar/Cancelar aluno dialog would have done on this
+// exact day, for every student whose scheduledStatusDate has arrived,
+// using whatever was saved when it was scheduled. No audit entry, same
+// convention as every other cron-driven bulk change in this app
+// (createMissingPaymentsForMonth, syncAllRecurringLessons) — audit is for
+// an admin/coordinator's own explicit actions. Returns how many were
+// applied.
+export async function applyDueScheduledStatusChanges() {
   const due = await prisma.studentProfile.findMany({
-    // ACTIVE specifically, not just "not already PAUSED" — a student who
-    // got CANCELED (or paused some other way) before this date arrived
-    // should never be resurrected into PAUSED by a stale schedule.
-    where: { scheduledPauseDate: { lte: brazilToday() }, status: "ACTIVE" },
+    // ACTIVE specifically, not just "not already that status" — a student
+    // who changed status some other way before this date arrived should
+    // never be overwritten by a stale schedule.
+    where: { scheduledStatusDate: { lte: brazilToday() }, status: "ACTIVE" },
   });
 
   for (const s of due) {
+    // A schedule saved before this field existed, or otherwise missing a
+    // target — PAUSED is the safer default (reversible), never CANCELED.
+    const target = s.scheduledStatusTarget === "CANCELED" ? "CANCELED" : "PAUSED";
+
     await prisma.studentProfile.update({
       where: { id: s.id },
       data: {
-        status: "PAUSED",
-        pauseContactDate: s.scheduledPauseContactDate,
+        status: target,
+        pauseContactDate: s.scheduledStatusContactDate,
         pauseContactedAt: null,
-        pauseNote: s.scheduledPauseNote,
-        scheduledPauseDate: null,
-        scheduledPauseContactDate: null,
-        scheduledPauseNote: null,
-        scheduledPauseBillThatMonth: null,
+        pauseNote: s.scheduledStatusNote,
+        scheduledStatusDate: null,
+        scheduledStatusTarget: null,
+        scheduledStatusContactDate: null,
+        scheduledStatusNote: null,
+        scheduledStatusBillThatMonth: null,
       },
     });
 
-    if (s.scheduledPauseBillThatMonth !== null) {
-      await pauseStudentBillingNow(s.id, s.scheduledPauseBillThatMonth);
+    if (s.scheduledStatusBillThatMonth !== null) {
+      if (target === "PAUSED") {
+        await pauseStudentBillingNow(s.id, s.scheduledStatusBillThatMonth);
+      } else {
+        await cancelStudentBillingNow(s.id, s.scheduledStatusBillThatMonth);
+      }
     }
     await syncRecurringLessons(s.id);
   }

@@ -394,20 +394,22 @@ model StudentProfile {
   // stopped (never paused, or paused by a coordinator, who can't touch
   // billing at all).
   pausedCharges          Json            @default("[]")
-  // A pause known about in advance ("they'll stop in January") but not
-  // meant to take effect yet — status/billing/lessons all stay exactly as
-  // they are until scheduledPauseDate actually arrives, so nobody has to
-  // remember to come back and click Pausado that day. applyDueScheduledPauses
-  // (run by the daily cron) does exactly what confirming the Pausar aluno
-  // dialog would've done that day, using these saved choices, then clears
-  // all four back to null. scheduledPauseBillThatMonth is null when a
-  // coordinator scheduled it (no billing access, same as pausing directly)
-  // — meaning don't touch billing when this fires, vs. an explicit
-  // true/false from an admin.
-  scheduledPauseDate           DateTime?
-  scheduledPauseContactDate    DateTime?
-  scheduledPauseNote           String?
-  scheduledPauseBillThatMonth  Boolean?
+  // A status change (pause OR cancel — scheduledStatusTarget says which)
+  // known about in advance ("they'll stop in January") but not meant to
+  // take effect yet — status/billing/lessons all stay exactly as they are
+  // until scheduledStatusDate actually arrives, so nobody has to remember
+  // to come back and click Pausado/Cancelado that day.
+  // applyDueScheduledStatusChanges (run by the daily cron) does exactly
+  // what confirming that dialog would've done that day, using these saved
+  // choices, then clears all five back to null. scheduledStatusBillThatMonth
+  // is null when a coordinator scheduled it (no billing access, same as
+  // acting directly as a coordinator) — meaning don't touch billing when
+  // this fires, vs. an explicit true/false from an admin.
+  scheduledStatusDate           DateTime?
+  scheduledStatusTarget         StudentStatus?
+  scheduledStatusContactDate    DateTime?
+  scheduledStatusNote           String?
+  scheduledStatusBillThatMonth  Boolean?
   // Separate from the pause-specific pair above — this is the ongoing
   // "contact every active student at least once a month" check-in,
   // regardless of status. Null means never contacted at all (always

@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { brazilToday } from "@/lib/timezone";
 import { createMissingPaymentsForMonth } from "@/server/student-charges";
-import { applyDueScheduledPauses } from "@/server/actions/students";
+import { applyDueScheduledStatusChanges } from "@/server/actions/students";
 
 // Meant to run daily. Hosted on Hostinger (no Vercel Cron here) —
 // scheduled via hPanel → Advanced → Cron Jobs as a daily Node.js job
@@ -12,11 +12,12 @@ import { applyDueScheduledPauses } from "@/server/actions/students";
 // Cron, which no longer applies now that the app isn't deployed there.
 //
 // Three sweeps:
-// 0. Applies any scheduled pause whose date has arrived — before the
-//    other two, so a student pausing today doesn't needlessly get this
-//    month's cobrança generated just to have it deleted again a moment
-//    later (pauseStudentBillingNow would still correctly clean it up
-//    either way, this just avoids the redundant round-trip).
+// 0. Applies any scheduled pause/cancellation whose date has arrived —
+//    before the other two, so a student pausing or canceling today
+//    doesn't needlessly get this month's cobrança generated just to have
+//    it deleted again a moment later (pauseStudentBillingNow/
+//    cancelStudentBillingNow would still correctly clean it up either
+//    way, this just avoids the redundant round-trip).
 // 1. Auto-generates this month's cobrança for any student with an active
 //    StudentCharge that doesn't have one yet — the same "Gerar cobranças"
 //    logic an admin runs by hand. Without this, a month nobody clicked
@@ -37,7 +38,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const pausesApplied = await applyDueScheduledPauses();
+  const statusChangesApplied = await applyDueScheduledStatusChanges();
 
   const generated = await createMissingPaymentsForMonth(brazilToday());
 
@@ -46,12 +47,12 @@ export async function GET(request: NextRequest) {
     data: { status: "LATE" },
   });
 
-  if (pausesApplied > 0 || generated > 0 || markedLate > 0) {
+  if (statusChangesApplied > 0 || generated > 0 || markedLate > 0) {
     revalidatePath("/admin/financial");
     revalidatePath("/admin/financial/receita");
     revalidatePath("/admin/students/[id]", "page");
     revalidatePath("/coordinator/students/[id]", "page");
   }
 
-  return NextResponse.json({ ok: true, pausesApplied, generated, markedLate });
+  return NextResponse.json({ ok: true, statusChangesApplied, generated, markedLate });
 }
