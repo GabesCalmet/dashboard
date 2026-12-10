@@ -1,3 +1,4 @@
+import { addDays } from "date-fns";
 import { prisma } from "@/lib/prisma";
 import { brazilToday } from "@/lib/timezone";
 import { expenseTotalForMonth, expenseRealizedForMonth } from "@/server/queries/financial";
@@ -103,5 +104,52 @@ export async function listExpensesForMonth(year: number, month: number) {
         bankAccountOverride: occurrence?.bankAccountOverride ?? null,
       };
     })
+    .sort((a, b) => a.occurrenceDate.getTime() - b.occurrenceDate.getTime());
+}
+
+// Every unpaid bill due within the next 5 days — exactly the window
+// "Contas a pagar" alerts on. Can only ever land in this month or next
+// (nothing 5 days out lands further ahead than that), so just those two.
+export async function getDueSoonExpenses() {
+  const now = brazilToday();
+  const windowEnd = addDays(now, 5);
+  const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+
+  const [thisMonth, upcoming] = await Promise.all([
+    listExpensesForMonth(now.getFullYear(), now.getMonth()),
+    listExpensesForMonth(nextMonth.getFullYear(), nextMonth.getMonth()),
+  ]);
+
+  return [...thisMonth, ...upcoming]
+    .filter((e) => e.occurrenceStatus !== "PAID" && e.occurrenceDate >= now && e.occurrenceDate <= windowEnd)
+    .sort((a, b) => a.occurrenceDate.getTime() - b.occurrenceDate.getTime());
+}
+
+// Every unpaid bill whose due date has already passed, from ANY month, not
+// just the current one — unlike Payment (where the daily cron materializes
+// a real row for every month so a flat findMany already catches
+// everything), nothing proactively generates ExpenseOccurrence rows, so a
+// past month nobody ever opened has no real row to query at all. Walks
+// every month from the single earliest Expense's own start date through
+// now via listExpensesForMonth (same per-month resolution the Gastos page
+// itself uses, live placeholder included), so an overdue bill is never
+// missed just because its month was never visited.
+export async function getOverdueExpenses() {
+  const now = brazilToday();
+  const earliest = await prisma.expense.findFirst({ orderBy: { date: "asc" }, select: { date: true } });
+  if (!earliest) return [];
+
+  const nowMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const months: { year: number; month: number }[] = [];
+  const cursor = new Date(earliest.date.getFullYear(), earliest.date.getMonth(), 1);
+  while (cursor <= nowMonthStart) {
+    months.push({ year: cursor.getFullYear(), month: cursor.getMonth() });
+    cursor.setMonth(cursor.getMonth() + 1);
+  }
+
+  const byMonth = await Promise.all(months.map(({ year, month }) => listExpensesForMonth(year, month)));
+  return byMonth
+    .flat()
+    .filter((e) => e.occurrenceStatus !== "PAID" && e.occurrenceDate < now)
     .sort((a, b) => a.occurrenceDate.getTime() - b.occurrenceDate.getTime());
 }

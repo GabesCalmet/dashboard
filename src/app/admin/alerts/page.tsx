@@ -52,14 +52,14 @@ export default async function AdminAlertsPage() {
           value={String(expenseCounts.dueSoonCount)}
           icon={Receipt}
           tone={expenseCounts.dueSoonCount > 0 ? "warning" : undefined}
-          href="/admin/financial/gastos"
+          href="/admin/financial/gastos/vencer"
         />
         <StatCard
           label="Contas atrasadas"
           value={String(expenseCounts.overdueCount)}
           icon={ReceiptText}
           tone={expenseCounts.overdueCount > 0 ? "danger" : undefined}
-          href="/admin/financial/gastos"
+          href="/admin/financial/gastos/atrasados"
         />
         <StatCard
           label="Alertas de frequência"
