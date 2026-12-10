@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { brazilToday } from "@/lib/timezone";
 import { dueDateFor } from "@/server/billing";
-import type { BankAccount, ChargeCategory, ExpenseFrequency, PaymentStatus } from "@prisma/client";
+import type { Prisma, BankAccount, ChargeCategory, ExpenseFrequency, PaymentStatus } from "@prisma/client";
 
 export type StudentChargeLike = {
   payerName: string | null;
@@ -413,47 +413,52 @@ export async function createMissingPaymentsForStudent(studentId: string, through
   return created;
 }
 
-// Called from updateStudentStatus when a student is set to PAUSED with a
-// resume date — splits every currently-open RECURRING charge in two so
-// nothing bills during the gap, then auto-resumes on its own, with no
-// reminder needed later: the OLD charge gets endDate'd to the last month
-// still owed (this month if billCurrentMonth, otherwise last month), and a
-// NEW charge is created for the exact same payerName/amount/dueDay/
-// bankAccount/category/decemberAmount/januaryAmount starting the month
-// resumeDate falls in. A charge that hasn't started yet, or already ends
-// before the gap, is left alone — nothing to split. ONE_TIME charges are
-// never touched (a one-off fee isn't part of the ongoing mensalidade this
-// is meant to pause). Any not-yet-paid Payment row that already exists
-// inside the gap (e.g. generated ahead of time) is deleted too, so the
-// "nothing billed during the gap" promise holds even then — a PAID row is
-// real history and is never touched, same principle as everywhere else
-// Payment rows are cleaned up in this app.
-export async function pauseStudentBilling(
-  studentId: string,
-  billCurrentMonth: boolean,
-  resumeDate: Date
-) {
+// Snapshot shape stored in StudentProfile.pausedCharges — everything
+// resumeStudentBilling needs to recreate a charge verbatim, minus date/
+// endDate (those get set fresh at whichever point billing actually
+// restarts).
+type PausedChargeSnapshot = {
+  payerName: string | null;
+  description: string | null;
+  amount: number;
+  dueDay: number | null;
+  bankAccount: BankAccount;
+  category: ChargeCategory | null;
+  decemberAmount: number | null;
+  januaryAmount: number | null;
+};
+
+// Called from updateStudentStatus the moment a student is set to PAUSED —
+// stops every currently-open RECURRING charge right away (endDate'd to
+// the last month still owed: this month if billCurrentMonth, otherwise
+// last month) and snapshots each one onto StudentProfile.pausedCharges so
+// resumeStudentBilling can recreate it later. Deliberately doesn't know or
+// guess a resume date — billing only ever comes back when an admin
+// actually sets the student back to ACTIVE, not on any date set here. A
+// charge that's already scheduled to end before the cutoff is left alone
+// — nothing to pause. ONE_TIME charges are never touched (a one-off fee
+// isn't part of the ongoing mensalidade this is meant to pause). Every
+// not-yet-paid Payment row from here on (any future month, not just this
+// one — e.g. generated ahead of time) is deleted too, so nothing bills
+// while paused; a PAID row is real history and is never touched, same
+// principle as everywhere else Payment rows get cleaned up in this app.
+export async function pauseStudentBillingNow(studentId: string, billCurrentMonth: boolean) {
   const now = brazilToday();
   const thisMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-  // First month with no billing at all.
+  // First month with no billing at all, going forward with no end in sight.
   const gapStartMonth = billCurrentMonth
     ? new Date(thisMonthStart.getFullYear(), thisMonthStart.getMonth() + 1, 1)
     : thisMonthStart;
-  // First month billing resumes — whatever month resumeDate falls in.
-  const resumeStartMonth = new Date(resumeDate.getFullYear(), resumeDate.getMonth(), 1);
-  // The last day of the last month still owed before the gap starts.
+  // The last day of the last month still owed.
   const oldChargeEndDate = new Date(gapStartMonth.getFullYear(), gapStartMonth.getMonth(), 0);
 
   const charges = await prisma.studentCharge.findMany({
     where: { studentId, frequency: "RECURRING" },
   });
 
-  let splitCount = 0;
+  const snapshot: PausedChargeSnapshot[] = [];
   for (const c of charges) {
-    const chargeStartMonth = new Date(c.date.getFullYear(), c.date.getMonth(), 1);
-    // Hasn't started yet, or starts at/after resume — nothing to pause.
-    if (chargeStartMonth >= resumeStartMonth) continue;
-    // Already scheduled to end before the gap even begins — nothing to do.
+    // Already scheduled to end before the cutoff even arrives — nothing to do.
     const dueDay = c.dueDay ?? 10;
     if (c.endDate && c.endDate < dueDateFor(gapStartMonth, dueDay)) continue;
 
@@ -461,6 +466,51 @@ export async function pauseStudentBilling(
       where: { id: c.id },
       data: { endDate: oldChargeEndDate },
     });
+
+    snapshot.push({
+      payerName: c.payerName,
+      description: c.description,
+      amount: Number(c.amount),
+      dueDay: c.dueDay,
+      bankAccount: c.bankAccount,
+      category: c.category,
+      decemberAmount: c.decemberAmount != null ? Number(c.decemberAmount) : null,
+      januaryAmount: c.januaryAmount != null ? Number(c.januaryAmount) : null,
+    });
+
+    await prisma.payment.deleteMany({
+      where: {
+        studentId,
+        payerName: c.payerName,
+        status: { not: "PAID" },
+        referenceMonth: { gte: gapStartMonth },
+      },
+    });
+  }
+
+  await prisma.studentProfile.update({
+    where: { id: studentId },
+    data: { pausedCharges: snapshot as unknown as Prisma.InputJsonValue },
+  });
+
+  return snapshot.length;
+}
+
+// Called from updateStudentStatus the moment a PAUSED student is set back
+// to ACTIVE — recreates every charge pauseStudentBillingNow stopped, same
+// price/account/everything, starting this month (whenever "this month"
+// actually turns out to be — there's no date carried over from the pause
+// itself). A no-op if the student wasn't paused-with-billing-stopped to
+// begin with (never paused, already resumed, or paused by a coordinator).
+export async function resumeStudentBilling(studentId: string) {
+  const student = await prisma.studentProfile.findUniqueOrThrow({ where: { id: studentId } });
+  const snapshot = (student.pausedCharges as unknown as PausedChargeSnapshot[]) ?? [];
+  if (snapshot.length === 0) return 0;
+
+  const now = brazilToday();
+  const resumeDate = new Date(now.getFullYear(), now.getMonth(), 1);
+
+  for (const c of snapshot) {
     await prisma.studentCharge.create({
       data: {
         studentId,
@@ -468,7 +518,7 @@ export async function pauseStudentBilling(
         description: c.description,
         amount: c.amount,
         frequency: "RECURRING",
-        date: resumeStartMonth,
+        date: resumeDate,
         dueDay: c.dueDay,
         endDate: null,
         decemberAmount: c.decemberAmount,
@@ -477,20 +527,12 @@ export async function pauseStudentBilling(
         category: c.category,
       },
     });
-    splitCount++;
-
-    // Clean up anything already generated for a gap month, as long as it's
-    // not been paid — same "never erase real history, PENDING/LATE are
-    // fair game" rule the manual delete-payment button already follows.
-    await prisma.payment.deleteMany({
-      where: {
-        studentId,
-        payerName: c.payerName,
-        status: { not: "PAID" },
-        referenceMonth: { gte: gapStartMonth, lt: resumeStartMonth },
-      },
-    });
   }
 
-  return splitCount;
+  await prisma.studentProfile.update({
+    where: { id: studentId },
+    data: { pausedCharges: [] },
+  });
+
+  return snapshot.length;
 }

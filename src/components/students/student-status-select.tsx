@@ -129,8 +129,8 @@ export function StudentStatusSelect({
                 </Button>
               </div>
               <p className="text-xs text-muted-foreground">
-                As cobranças ficam paradas até a Data de contato abaixo e voltam sozinhas no mês dela —
-                nada a fazer na volta.
+                As cobranças ficam paradas até você marcar este aluno como Ativo de novo — a Data de
+                contato abaixo é só um lembrete para ligar, não precisa coincidir com a volta.
               </p>
             </div>
           )}

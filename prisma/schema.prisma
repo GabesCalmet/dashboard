@@ -384,6 +384,16 @@ model StudentProfile {
   // to get up to speed. Overwritten by each new pause, same as
   // pauseContactDate above.
   pauseNote              String?
+  // Snapshot of every recurring charge pauseStudentBillingNow ended, taken
+  // at the moment of pausing — [{ payerName, description, amount, dueDay,
+  // bankAccount, category, decemberAmount, januaryAmount }, ...]. Billing
+  // doesn't come back on its own on any date; resumeStudentBilling reads
+  // this to recreate each one, same price/account/everything, the moment
+  // an admin actually sets status back to ACTIVE — then clears it back to
+  // "[]". Empty whenever the student isn't currently paused-with-billing-
+  // stopped (never paused, or paused by a coordinator, who can't touch
+  // billing at all).
+  pausedCharges          Json            @default("[]")
   // Separate from the pause-specific pair above — this is the ongoing
   // "contact every active student at least once a month" check-in,
   // regardless of status. Null means never contacted at all (always

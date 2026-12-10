@@ -118,10 +118,15 @@ export function StudentsTable({
   rows,
   basePath,
   initialStatus = "all",
+  // Off for the teacher's own Meus Alunos list — markStudentContacted is
+  // ADMIN/COORDINATOR-only, so a teacher would just see a button that
+  // errors on click.
+  showContact = true,
 }: {
   rows: Row[];
   basePath: string;
   initialStatus?: string;
+  showContact?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<string>(initialStatus);
@@ -166,7 +171,7 @@ export function StudentsTable({
               <TableHead>Professor</TableHead>
               <TableHead>Curso</TableHead>
               <TableHead>Status</TableHead>
-              <TableHead>Contato</TableHead>
+              {showContact && <TableHead>Contato</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -209,14 +214,19 @@ export function StudentsTable({
                     {studentStatusLabel[r.status]}
                   </Badge>
                 </TableCell>
-                <TableCell>
-                  <ContatoCell row={r} />
-                </TableCell>
+                {showContact && (
+                  <TableCell>
+                    <ContatoCell row={r} />
+                  </TableCell>
+                )}
               </TableRow>
             ))}
             {filtered.length === 0 && (
               <TableRow>
-                <TableCell colSpan={6} className="py-10 text-center text-muted-foreground">
+                <TableCell
+                  colSpan={showContact ? 6 : 5}
+                  className="py-10 text-center text-muted-foreground"
+                >
                   Nenhum aluno encontrado.
                 </TableCell>
               </TableRow>

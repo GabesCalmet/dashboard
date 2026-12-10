@@ -22,9 +22,20 @@ export async function listStudents() {
 // their roster) a student who's been paused or canceled; that's admin/
 // coordinator territory (Alunos pausados/cancelados on the management
 // dashboard) from here on.
-export async function listStudentsForTeacher(teacherId: string) {
+export async function listStudentsForTeacher(
+  teacherId: string,
+  // The Meus Alunos list itself wants PAUSED ones visible too (lessons
+  // just don't generate for them meanwhile) — every other caller (Agenda's
+  // own "schedule a lesson" picker, etc.) keeps the ACTIVE-only default,
+  // so a teacher can't book a one-off class for someone currently paused.
+  { includePaused = false }: { includePaused?: boolean } = {}
+) {
   return prisma.studentProfile.findMany({
-    where: { teacherId, status: "ACTIVE", user: { active: true } },
+    where: {
+      teacherId,
+      status: includePaused ? { in: ["ACTIVE", "PAUSED"] } : "ACTIVE",
+      user: { active: true },
+    },
     include: {
       user: true,
       teacher: { include: { user: true } },

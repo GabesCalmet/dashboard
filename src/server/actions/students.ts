@@ -17,7 +17,7 @@ import {
 } from "@/lib/validation/student";
 import { levelOrder } from "@/lib/labels";
 import { syncRecurringLessons } from "@/server/lessons/recurring";
-import { pauseStudentBilling } from "@/server/student-charges";
+import { pauseStudentBillingNow, resumeStudentBilling } from "@/server/student-charges";
 
 export type ActionState = { error?: string; success?: string; tempPassword?: string } | undefined;
 
@@ -313,12 +313,18 @@ export async function updateStudentStatus(
     },
   });
 
-  // Billing side of a pause — admin-only (a coordinator can still pause a
-  // student, just without touching Financeiro, which they don't have
-  // access to at all otherwise). See pauseStudentBilling for exactly what
-  // this splits/skips.
-  if (status === "PAUSED" && actor.role === "ADMIN") {
-    await pauseStudentBilling(studentId, billCurrentMonth ?? true, new Date(contactDate!));
+  // Billing side of a pause/resume — admin-only (a coordinator can still
+  // pause or reactivate a student, just without touching Financeiro, which
+  // they don't have access to at all otherwise). Billing never comes back
+  // on its own on some date — only the moment an admin actually flips the
+  // status back to ACTIVE here, same "everything comes back to life
+  // together" moment as the lesson resync below.
+  if (actor.role === "ADMIN") {
+    if (status === "PAUSED") {
+      await pauseStudentBillingNow(studentId, billCurrentMonth ?? true);
+    } else if (status === "ACTIVE" && before.status === "PAUSED") {
+      await resumeStudentBilling(studentId);
+    }
   }
 
   // Right away, not just on the next cron/manual sync — pausing should

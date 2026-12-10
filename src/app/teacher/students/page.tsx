@@ -5,7 +5,7 @@ import { listStudentsForTeacher } from "@/server/queries/students";
 
 export default async function TeacherStudentsPage() {
   const user = await requireRole("TEACHER");
-  const students = await listStudentsForTeacher(user.teacherProfile!.id);
+  const students = await listStudentsForTeacher(user.teacherProfile!.id, { includePaused: true });
 
   const rows = students.map((s) => {
     const memberNames = s.groupMembers.map((m) => m.user.name);
@@ -26,7 +26,7 @@ export default async function TeacherStudentsPage() {
   return (
     <div>
       <PageHeader title="Meus Alunos" description={`${students.length} alunos sob sua responsabilidade`} />
-      <StudentsTable rows={rows} basePath="/teacher/students" />
+      <StudentsTable rows={rows} basePath="/teacher/students" showContact={false} />
     </div>
   );
 }
