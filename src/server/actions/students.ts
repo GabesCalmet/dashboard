@@ -18,6 +18,7 @@ import {
 import { levelOrder } from "@/lib/labels";
 import { syncRecurringLessons } from "@/server/lessons/recurring";
 import { pauseStudentBillingNow, resumeStudentBilling } from "@/server/student-charges";
+import { brazilToday } from "@/lib/timezone";
 
 export type ActionState = { error?: string; success?: string; tempPassword?: string } | undefined;
 
@@ -342,6 +343,119 @@ export async function updateStudentStatus(
   revalidatePath("/admin/financial/receita");
   revalidatePath("/admin");
   revalidatePath("/coordinator");
+}
+
+// Known about in advance ("they'll stop in January") but deliberately
+// doesn't touch status/billing/lessons yet — just saves the same choices
+// the Pausar aluno dialog would otherwise apply immediately, for
+// applyDueScheduledPauses (the daily cron) to actually carry out once
+// pauseDate arrives. billThatMonth is omitted by a coordinator (no
+// billing access) and stored as null — meaning "don't touch billing when
+// this fires," same as pausing directly as a coordinator does today.
+export async function scheduleStudentPause(
+  studentId: string,
+  pauseDate: string,
+  contactDate: string,
+  pauseNote?: string,
+  billThatMonth?: boolean
+) {
+  const actor = await requireRole("ADMIN", "COORDINATOR");
+  if (!pauseDate) throw new Error("Informe a data em que a pausa deve começar.");
+  if (!contactDate) throw new Error("Informe a data para entrar em contato novamente.");
+
+  const scheduledFor = new Date(pauseDate);
+  if (scheduledFor <= brazilToday()) {
+    throw new Error("A data da pausa precisa ser no futuro — para pausar agora, escolha \"Agora\".");
+  }
+
+  await prisma.studentProfile.update({
+    where: { id: studentId },
+    data: {
+      scheduledPauseDate: scheduledFor,
+      scheduledPauseContactDate: new Date(contactDate),
+      scheduledPauseNote: pauseNote?.trim() || null,
+      scheduledPauseBillThatMonth: actor.role === "ADMIN" ? (billThatMonth ?? true) : null,
+    },
+  });
+
+  await recordAudit({
+    entityType: "StudentProfile",
+    entityId: studentId,
+    action: "UPDATE",
+    actor,
+    changes: { scheduledPauseDate: pauseDate },
+  });
+
+  revalidatePath("/admin/students");
+  revalidatePath("/coordinator/students");
+  revalidatePath(`/admin/students/${studentId}`);
+  revalidatePath(`/coordinator/students/${studentId}`);
+}
+
+export async function cancelScheduledPause(studentId: string) {
+  const actor = await requireRole("ADMIN", "COORDINATOR");
+
+  await prisma.studentProfile.update({
+    where: { id: studentId },
+    data: {
+      scheduledPauseDate: null,
+      scheduledPauseContactDate: null,
+      scheduledPauseNote: null,
+      scheduledPauseBillThatMonth: null,
+    },
+  });
+
+  await recordAudit({
+    entityType: "StudentProfile",
+    entityId: studentId,
+    action: "UPDATE",
+    actor,
+    changes: { scheduledPauseDate: "canceled" },
+  });
+
+  revalidatePath("/admin/students");
+  revalidatePath("/coordinator/students");
+  revalidatePath(`/admin/students/${studentId}`);
+  revalidatePath(`/coordinator/students/${studentId}`);
+}
+
+// Run by the daily cron (/api/cron/mark-late-payments) — does exactly what
+// confirming the Pausar aluno dialog would have done on this exact day,
+// for every student whose scheduledPauseDate has arrived, using whatever
+// was saved when it was scheduled. No audit entry, same convention as
+// every other cron-driven bulk change in this app (createMissingPayments-
+// ForMonth, syncAllRecurringLessons) — audit is for an admin/coordinator's
+// own explicit actions. Returns how many were applied.
+export async function applyDueScheduledPauses() {
+  const due = await prisma.studentProfile.findMany({
+    // ACTIVE specifically, not just "not already PAUSED" — a student who
+    // got CANCELED (or paused some other way) before this date arrived
+    // should never be resurrected into PAUSED by a stale schedule.
+    where: { scheduledPauseDate: { lte: brazilToday() }, status: "ACTIVE" },
+  });
+
+  for (const s of due) {
+    await prisma.studentProfile.update({
+      where: { id: s.id },
+      data: {
+        status: "PAUSED",
+        pauseContactDate: s.scheduledPauseContactDate,
+        pauseContactedAt: null,
+        pauseNote: s.scheduledPauseNote,
+        scheduledPauseDate: null,
+        scheduledPauseContactDate: null,
+        scheduledPauseNote: null,
+        scheduledPauseBillThatMonth: null,
+      },
+    });
+
+    if (s.scheduledPauseBillThatMonth !== null) {
+      await pauseStudentBillingNow(s.id, s.scheduledPauseBillThatMonth);
+    }
+    await syncRecurringLessons(s.id);
+  }
+
+  return due.length;
 }
 
 // Clears the "aulas sem reposição"-style alert for a paused student once

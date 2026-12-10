@@ -27,6 +27,7 @@ import { StudentPaymentsTable, type PaymentHistoryRow } from "@/components/stude
 import { StudentChargesTable, type StudentChargeRow } from "@/components/students/student-charges-table";
 import { StudentFormDialog } from "@/components/students/student-form-dialog";
 import { StudentStatusSelect } from "@/components/students/student-status-select";
+import { ScheduledPauseBadge } from "@/components/students/scheduled-pause-badge";
 import { StudentClassConfigCard } from "@/components/students/student-class-config-card";
 import { StudentNewClassPeriodDialog } from "@/components/students/student-new-class-period-dialog";
 import type { ScheduleEntry } from "@/components/students/lesson-schedule-editor";
@@ -257,7 +258,11 @@ export function StudentDetailView({
                   status={student.status}
                   showBillingChoice={permissions.showFinancial}
                 />
-              ) : (
+              ) : null}
+              {permissions.canEdit && student.scheduledPauseDate && (
+                <ScheduledPauseBadge studentId={student.id} date={student.scheduledPauseDate} />
+              )}
+              {!permissions.canEdit && (
                 <Badge variant={studentStatusVariant[student.status]}>
                   {studentStatusLabel[student.status]}
                 </Badge>

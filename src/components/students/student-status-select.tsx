@@ -22,7 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { DateInput } from "@/components/ui/date-input";
 import { Textarea } from "@/components/ui/textarea";
-import { updateStudentStatus } from "@/server/actions/students";
+import { updateStudentStatus, scheduleStudentPause } from "@/server/actions/students";
 import { studentStatusLabel } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 import type { StudentStatus } from "@prisma/client";
@@ -36,6 +36,13 @@ const statusTriggerClassName: Record<StudentStatus, string> = {
   CANCELED: "border-transparent bg-destructive text-destructive-foreground",
 };
 
+function monthLabelFor(dateStr: string) {
+  // "YYYY-MM-DD" parsed as local calendar date, not UTC — new Date("YYYY-MM-DD")
+  // would otherwise roll it back a day in Brazil.
+  const [y, m, d] = dateStr.split("-").map(Number);
+  return new Intl.DateTimeFormat("pt-BR", { month: "long" }).format(new Date(y, m - 1, d));
+}
+
 const currentMonthLabel = new Intl.DateTimeFormat("pt-BR", { month: "long" }).format(new Date());
 
 // Ativo/Pausado/Cancelado, moved out of the cadastro edit form onto its
@@ -43,7 +50,11 @@ const currentMonthLabel = new Intl.DateTimeFormat("pt-BR", { month: "long" }).fo
 // Picking Pausado opens a small dialog asking when to follow up again
 // (required) before the change actually goes through — the Select's own
 // value stays bound to the real server status, so canceling that dialog
-// just leaves it showing whatever it already was.
+// just leaves it showing whatever it already was. The dialog's first
+// choice is WHEN the pause itself should take effect: right away (the
+// usual case), or a known future date — scheduleStudentPause saves that
+// without touching status/billing/lessons yet, and the daily cron applies
+// it the moment the date arrives (see applyDueScheduledPauses).
 export function StudentStatusSelect({
   studentId,
   status,
@@ -59,15 +70,56 @@ export function StudentStatusSelect({
 }) {
   const [isPending, startTransition] = useTransition();
   const [pauseDialogOpen, setPauseDialogOpen] = useState(false);
+  const [when, setWhen] = useState<"now" | "later">("now");
+  const [pauseDate, setPauseDate] = useState("");
   const [contactDate, setContactDate] = useState("");
   const [note, setNote] = useState("");
-  const [billCurrentMonth, setBillCurrentMonth] = useState(true);
+  const [billThatMonth, setBillThatMonth] = useState(true);
 
-  function submit(value: StudentStatus, date?: string, pauseNote?: string, billMonth?: boolean) {
+  const billMonthLabel = when === "later" && pauseDate ? monthLabelFor(pauseDate) : currentMonthLabel;
+
+  function handleChange(value: StudentStatus) {
+    if (value === "PAUSED") {
+      setWhen("now");
+      setPauseDate("");
+      setContactDate("");
+      setNote("");
+      setBillThatMonth(true);
+      setPauseDialogOpen(true);
+      return;
+    }
     startTransition(async () => {
       try {
-        await updateStudentStatus(studentId, value, date, pauseNote, billMonth);
+        await updateStudentStatus(studentId, value);
         toast.success("Status atualizado.");
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Erro ao atualizar status.");
+      }
+    });
+  }
+
+  function confirmPause() {
+    startTransition(async () => {
+      try {
+        if (when === "later") {
+          await scheduleStudentPause(
+            studentId,
+            pauseDate,
+            contactDate,
+            note,
+            showBillingChoice ? billThatMonth : undefined
+          );
+          toast.success(`Pausa agendada para ${pauseDate.split("-").reverse().join("/")}.`);
+        } else {
+          await updateStudentStatus(
+            studentId,
+            "PAUSED",
+            contactDate,
+            note,
+            showBillingChoice ? billThatMonth : undefined
+          );
+          toast.success("Status atualizado.");
+        }
         setPauseDialogOpen(false);
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "Erro ao atualizar status.");
@@ -75,16 +127,7 @@ export function StudentStatusSelect({
     });
   }
 
-  function handleChange(value: StudentStatus) {
-    if (value === "PAUSED") {
-      setContactDate("");
-      setNote("");
-      setBillCurrentMonth(true);
-      setPauseDialogOpen(true);
-      return;
-    }
-    submit(value);
-  }
+  const canConfirm = when === "later" ? Boolean(pauseDate && contactDate) : Boolean(contactDate);
 
   return (
     <>
@@ -105,35 +148,71 @@ export function StudentStatusSelect({
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Pausar aluno</DialogTitle>
-            <DialogDescription>Quando devemos entrar em contato novamente?</DialogDescription>
+            <DialogDescription>
+              {when === "later"
+                ? "Fica tudo como está até a data escolhida — nada muda agora."
+                : "Quando devemos entrar em contato novamente?"}
+            </DialogDescription>
           </DialogHeader>
+
+          <div className="space-y-1.5">
+            <Label>Quando pausar?</Label>
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                variant={when === "now" ? "default" : "outline"}
+                size="sm"
+                onClick={() => setWhen("now")}
+              >
+                Agora
+              </Button>
+              <Button
+                type="button"
+                variant={when === "later" ? "default" : "outline"}
+                size="sm"
+                onClick={() => setWhen("later")}
+              >
+                Em uma data futura
+              </Button>
+            </div>
+          </div>
+
+          {when === "later" && (
+            <div className="space-y-1.5">
+              <Label htmlFor="pause-start-date">Pausar a partir de</Label>
+              <DateInput id="pause-start-date" value={pauseDate} onChange={setPauseDate} required />
+            </div>
+          )}
+
           {showBillingChoice && (
             <div className="space-y-1.5">
-              <Label className="capitalize">Cobrar {currentMonthLabel} deste aluno?</Label>
+              <Label className="capitalize">Cobrar {billMonthLabel} deste aluno?</Label>
               <div className="flex gap-2">
                 <Button
                   type="button"
-                  variant={billCurrentMonth ? "default" : "outline"}
+                  variant={billThatMonth ? "default" : "outline"}
                   size="sm"
-                  onClick={() => setBillCurrentMonth(true)}
+                  onClick={() => setBillThatMonth(true)}
                 >
                   Sim
                 </Button>
                 <Button
                   type="button"
-                  variant={!billCurrentMonth ? "default" : "outline"}
+                  variant={!billThatMonth ? "default" : "outline"}
                   size="sm"
-                  onClick={() => setBillCurrentMonth(false)}
+                  onClick={() => setBillThatMonth(false)}
                 >
                   Não
                 </Button>
               </div>
               <p className="text-xs text-muted-foreground">
-                As cobranças ficam paradas até você marcar este aluno como Ativo de novo — a Data de
-                contato abaixo é só um lembrete para ligar, não precisa coincidir com a volta.
+                {when === "later"
+                  ? "As cobranças param nesse mês e voltam sozinhas só quando o aluno for marcado como Ativo de novo."
+                  : "As cobranças ficam paradas até você marcar este aluno como Ativo de novo — a Data de contato abaixo é só um lembrete para ligar, não precisa coincidir com a volta."}
               </p>
             </div>
           )}
+
           <div className="space-y-1.5">
             <Label htmlFor="pause-contact-date">Data de contato</Label>
             <DateInput id="pause-contact-date" value={contactDate} onChange={setContactDate} required />
@@ -151,15 +230,9 @@ export function StudentStatusSelect({
             <Button type="button" variant="outline" onClick={() => setPauseDialogOpen(false)}>
               Cancelar
             </Button>
-            <Button
-              type="button"
-              disabled={!contactDate || isPending}
-              onClick={() =>
-                submit("PAUSED", contactDate, note, showBillingChoice ? billCurrentMonth : undefined)
-              }
-            >
+            <Button type="button" disabled={!canConfirm || isPending} onClick={confirmPause}>
               {isPending && <Loader2 className="animate-spin" />}
-              Confirmar pausa
+              {when === "later" ? "Agendar pausa" : "Confirmar pausa"}
             </Button>
           </DialogFooter>
         </DialogContent>
