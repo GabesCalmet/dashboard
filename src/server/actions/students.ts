@@ -311,6 +311,13 @@ export async function updateStudentStatus(
     },
   });
 
+  // Right away, not just on the next cron/manual sync — pausing should
+  // immediately clear this student's future recurring lessons (and coming
+  // back off PAUSED should immediately regenerate them), same as
+  // syncRecurringLessons already does for any other status, it just
+  // wasn't being called from here.
+  await syncRecurringLessons(studentId);
+
   revalidatePath("/admin/students");
   revalidatePath("/coordinator/students");
   revalidatePath(`/admin/students/${studentId}`);
