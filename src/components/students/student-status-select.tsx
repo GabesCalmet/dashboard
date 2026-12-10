@@ -36,6 +36,8 @@ const statusTriggerClassName: Record<StudentStatus, string> = {
   CANCELED: "border-transparent bg-destructive text-destructive-foreground",
 };
 
+const currentMonthLabel = new Intl.DateTimeFormat("pt-BR", { month: "long" }).format(new Date());
+
 // Ativo/Pausado/Cancelado, moved out of the cadastro edit form onto its
 // own selector next to the student's name — see updateStudentStatus.
 // Picking Pausado opens a small dialog asking when to follow up again
@@ -45,19 +47,26 @@ const statusTriggerClassName: Record<StudentStatus, string> = {
 export function StudentStatusSelect({
   studentId,
   status,
+  // Only admin sees (and can act on) the billing side of a pause — a
+  // coordinator pausing a student still gets the dialog, just without the
+  // "Cobrar este mês?" choice, since updateStudentStatus itself only ever
+  // touches billing for an ADMIN actor.
+  showBillingChoice = false,
 }: {
   studentId: string;
   status: StudentStatus;
+  showBillingChoice?: boolean;
 }) {
   const [isPending, startTransition] = useTransition();
   const [pauseDialogOpen, setPauseDialogOpen] = useState(false);
   const [contactDate, setContactDate] = useState("");
   const [note, setNote] = useState("");
+  const [billCurrentMonth, setBillCurrentMonth] = useState(true);
 
-  function submit(value: StudentStatus, date?: string, pauseNote?: string) {
+  function submit(value: StudentStatus, date?: string, pauseNote?: string, billMonth?: boolean) {
     startTransition(async () => {
       try {
-        await updateStudentStatus(studentId, value, date, pauseNote);
+        await updateStudentStatus(studentId, value, date, pauseNote, billMonth);
         toast.success("Status atualizado.");
         setPauseDialogOpen(false);
       } catch (err) {
@@ -70,6 +79,7 @@ export function StudentStatusSelect({
     if (value === "PAUSED") {
       setContactDate("");
       setNote("");
+      setBillCurrentMonth(true);
       setPauseDialogOpen(true);
       return;
     }
@@ -97,6 +107,33 @@ export function StudentStatusSelect({
             <DialogTitle>Pausar aluno</DialogTitle>
             <DialogDescription>Quando devemos entrar em contato novamente?</DialogDescription>
           </DialogHeader>
+          {showBillingChoice && (
+            <div className="space-y-1.5">
+              <Label className="capitalize">Cobrar {currentMonthLabel} deste aluno?</Label>
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant={billCurrentMonth ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => setBillCurrentMonth(true)}
+                >
+                  Sim
+                </Button>
+                <Button
+                  type="button"
+                  variant={!billCurrentMonth ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => setBillCurrentMonth(false)}
+                >
+                  Não
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                As cobranças ficam paradas até a Data de contato abaixo e voltam sozinhas no mês dela —
+                nada a fazer na volta.
+              </p>
+            </div>
+          )}
           <div className="space-y-1.5">
             <Label htmlFor="pause-contact-date">Data de contato</Label>
             <DateInput id="pause-contact-date" value={contactDate} onChange={setContactDate} required />
@@ -117,7 +154,9 @@ export function StudentStatusSelect({
             <Button
               type="button"
               disabled={!contactDate || isPending}
-              onClick={() => submit("PAUSED", contactDate, note)}
+              onClick={() =>
+                submit("PAUSED", contactDate, note, showBillingChoice ? billCurrentMonth : undefined)
+              }
             >
               {isPending && <Loader2 className="animate-spin" />}
               Confirmar pausa

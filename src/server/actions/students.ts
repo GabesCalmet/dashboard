@@ -17,6 +17,7 @@ import {
 } from "@/lib/validation/student";
 import { levelOrder } from "@/lib/labels";
 import { syncRecurringLessons } from "@/server/lessons/recurring";
+import { pauseStudentBilling } from "@/server/student-charges";
 
 export type ActionState = { error?: string; success?: string; tempPassword?: string } | undefined;
 
@@ -278,7 +279,8 @@ export async function updateStudentStatus(
   studentId: string,
   status: StudentStatus,
   contactDate?: string,
-  pauseNote?: string
+  pauseNote?: string,
+  billCurrentMonth?: boolean
 ) {
   const actor = await requireRole("ADMIN", "COORDINATOR");
   if (status === "PAUSED" && !contactDate) {
@@ -311,6 +313,14 @@ export async function updateStudentStatus(
     },
   });
 
+  // Billing side of a pause — admin-only (a coordinator can still pause a
+  // student, just without touching Financeiro, which they don't have
+  // access to at all otherwise). See pauseStudentBilling for exactly what
+  // this splits/skips.
+  if (status === "PAUSED" && actor.role === "ADMIN") {
+    await pauseStudentBilling(studentId, billCurrentMonth ?? true, new Date(contactDate!));
+  }
+
   // Right away, not just on the next cron/manual sync — pausing should
   // immediately clear this student's future recurring lessons (and coming
   // back off PAUSED should immediately regenerate them), same as
@@ -322,6 +332,8 @@ export async function updateStudentStatus(
   revalidatePath("/coordinator/students");
   revalidatePath(`/admin/students/${studentId}`);
   revalidatePath(`/coordinator/students/${studentId}`);
+  revalidatePath("/admin/financial");
+  revalidatePath("/admin/financial/receita");
   revalidatePath("/admin");
   revalidatePath("/coordinator");
 }

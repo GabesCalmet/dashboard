@@ -252,7 +252,11 @@ export function StudentDetailView({
             <div className="flex items-center gap-2">
               <h1 className="text-xl font-semibold">{student.groupName ?? student.user.name}</h1>
               {permissions.canEdit ? (
-                <StudentStatusSelect studentId={student.id} status={student.status} />
+                <StudentStatusSelect
+                  studentId={student.id}
+                  status={student.status}
+                  showBillingChoice={permissions.showFinancial}
+                />
               ) : (
                 <Badge variant={studentStatusVariant[student.status]}>
                   {studentStatusLabel[student.status]}

@@ -412,3 +412,85 @@ export async function createMissingPaymentsForStudent(studentId: string, through
   }
   return created;
 }
+
+// Called from updateStudentStatus when a student is set to PAUSED with a
+// resume date — splits every currently-open RECURRING charge in two so
+// nothing bills during the gap, then auto-resumes on its own, with no
+// reminder needed later: the OLD charge gets endDate'd to the last month
+// still owed (this month if billCurrentMonth, otherwise last month), and a
+// NEW charge is created for the exact same payerName/amount/dueDay/
+// bankAccount/category/decemberAmount/januaryAmount starting the month
+// resumeDate falls in. A charge that hasn't started yet, or already ends
+// before the gap, is left alone — nothing to split. ONE_TIME charges are
+// never touched (a one-off fee isn't part of the ongoing mensalidade this
+// is meant to pause). Any not-yet-paid Payment row that already exists
+// inside the gap (e.g. generated ahead of time) is deleted too, so the
+// "nothing billed during the gap" promise holds even then — a PAID row is
+// real history and is never touched, same principle as everywhere else
+// Payment rows are cleaned up in this app.
+export async function pauseStudentBilling(
+  studentId: string,
+  billCurrentMonth: boolean,
+  resumeDate: Date
+) {
+  const now = brazilToday();
+  const thisMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  // First month with no billing at all.
+  const gapStartMonth = billCurrentMonth
+    ? new Date(thisMonthStart.getFullYear(), thisMonthStart.getMonth() + 1, 1)
+    : thisMonthStart;
+  // First month billing resumes — whatever month resumeDate falls in.
+  const resumeStartMonth = new Date(resumeDate.getFullYear(), resumeDate.getMonth(), 1);
+  // The last day of the last month still owed before the gap starts.
+  const oldChargeEndDate = new Date(gapStartMonth.getFullYear(), gapStartMonth.getMonth(), 0);
+
+  const charges = await prisma.studentCharge.findMany({
+    where: { studentId, frequency: "RECURRING" },
+  });
+
+  let splitCount = 0;
+  for (const c of charges) {
+    const chargeStartMonth = new Date(c.date.getFullYear(), c.date.getMonth(), 1);
+    // Hasn't started yet, or starts at/after resume — nothing to pause.
+    if (chargeStartMonth >= resumeStartMonth) continue;
+    // Already scheduled to end before the gap even begins — nothing to do.
+    const dueDay = c.dueDay ?? 10;
+    if (c.endDate && c.endDate < dueDateFor(gapStartMonth, dueDay)) continue;
+
+    await prisma.studentCharge.update({
+      where: { id: c.id },
+      data: { endDate: oldChargeEndDate },
+    });
+    await prisma.studentCharge.create({
+      data: {
+        studentId,
+        payerName: c.payerName,
+        description: c.description,
+        amount: c.amount,
+        frequency: "RECURRING",
+        date: resumeStartMonth,
+        dueDay: c.dueDay,
+        endDate: null,
+        decemberAmount: c.decemberAmount,
+        januaryAmount: c.januaryAmount,
+        bankAccount: c.bankAccount,
+        category: c.category,
+      },
+    });
+    splitCount++;
+
+    // Clean up anything already generated for a gap month, as long as it's
+    // not been paid — same "never erase real history, PENDING/LATE are
+    // fair game" rule the manual delete-payment button already follows.
+    await prisma.payment.deleteMany({
+      where: {
+        studentId,
+        payerName: c.payerName,
+        status: { not: "PAID" },
+        referenceMonth: { gte: gapStartMonth, lt: resumeStartMonth },
+      },
+    });
+  }
+
+  return splitCount;
+}
