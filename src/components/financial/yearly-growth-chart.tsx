@@ -31,8 +31,8 @@ export function YearlyGrowthChart({
           }}
         />
         <Legend wrapperStyle={{ fontSize: 12 }} />
-        <Line type="monotone" dataKey="receita" name="Receita" stroke="var(--color-chart-1)" strokeWidth={2} dot={false} />
-        <Line type="monotone" dataKey="gasto" name="Gasto" stroke="var(--color-chart-5)" strokeWidth={2} dot={false} />
+        <Line type="monotone" dataKey="receita" name="Receita" stroke="var(--color-chart-2)" strokeWidth={2} dot={false} />
+        <Line type="monotone" dataKey="gasto" name="Gasto" stroke="var(--color-destructive)" strokeWidth={2} dot={false} />
         <Line type="monotone" dataKey="lucro" name="Lucro" stroke="var(--color-success)" strokeWidth={2} dot={false} />
       </LineChart>
     </ResponsiveContainer>
