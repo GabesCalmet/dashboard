@@ -73,6 +73,92 @@ function resolveTeacherId(defaultTeacherId: string, history: SelectHistoryEntry[
   return match ? match.id : defaultTeacherId;
 }
 
+type TeacherPayMode = "HOURLY" | "MONTHLY" | "PERCENTAGE";
+type TeacherHistoryEntryFull = SelectHistoryEntry & {
+  rate?: number;
+  mode?: TeacherPayMode;
+  monthlyAmount?: number;
+  percentage?: number;
+};
+
+function parseTeacherHistoryFull(value: unknown): TeacherHistoryEntryFull[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter(
+      (e): e is Record<string, unknown> & { id: string } =>
+        typeof e === "object" && e !== null && typeof (e as Record<string, unknown>).id === "string"
+    )
+    .map((e) => ({
+      id: e.id,
+      from: typeof e.from === "string" && e.from ? e.from : undefined,
+      until: typeof e.until === "string" && e.until ? e.until : undefined,
+      rate: typeof e.rate === "number" ? e.rate : undefined,
+      mode: e.mode === "MONTHLY" ? "MONTHLY" : e.mode === "PERCENTAGE" ? "PERCENTAGE" : "HOURLY",
+      monthlyAmount: typeof e.monthlyAmount === "number" ? e.monthlyAmount : undefined,
+      percentage: typeof e.percentage === "number" ? e.percentage : undefined,
+    }));
+}
+
+// teacherId/teacherPayRate/teacherPayMode/teacherMonthlyAmount/
+// teacherPercentage are meant to always mirror whichever teacherHistory
+// entry covers TODAY (see schema.prisma) — but nothing re-evaluates that
+// on its own as real calendar time crosses a vigência boundary with the
+// cadastro form untouched, so it silently goes stale: a teacher change
+// entered in advance gets saved correctly as of THAT day, then sits frozen
+// even after its own start date arrives and the next one's already begun.
+// Runs on every sync (cron or manual), before the ACTIVE-only branch below
+// — even a paused student's Visão Geral deserves an honest "Professor
+// atual" — and only ever writes when something's actually drifted.
+async function resyncCurrentTeacherMirror(
+  studentId: string,
+  teacherId: string,
+  teacherHistory: unknown,
+  current: {
+    teacherPayRate: number;
+    teacherPayMode: TeacherPayMode;
+    teacherMonthlyAmount: number;
+    teacherPercentage: number;
+  }
+): Promise<string> {
+  const entries = parseTeacherHistoryFull(teacherHistory);
+  if (entries.length === 0) return teacherId;
+
+  const today = brazilToday();
+  const match = pickLatestOverlap(entries, (e) => {
+    const from = e.from ? new Date(e.from) : null;
+    const until = e.until ? endOfBrazilDay(new Date(e.until)) : null;
+    if (from && today < from) return false;
+    if (until && today > until) return false;
+    return true;
+  });
+  if (!match) return teacherId;
+
+  const mode = match.mode ?? "HOURLY";
+  const rate = mode === "HOURLY" ? (match.rate ?? 0) : 0;
+  const monthlyAmount = mode === "MONTHLY" ? (match.monthlyAmount ?? 0) : 0;
+  const percentage = mode === "PERCENTAGE" ? (match.percentage ?? 0) : 0;
+
+  const drifted =
+    match.id !== teacherId ||
+    mode !== current.teacherPayMode ||
+    rate !== current.teacherPayRate ||
+    monthlyAmount !== current.teacherMonthlyAmount ||
+    percentage !== current.teacherPercentage;
+  if (!drifted) return teacherId;
+
+  await prisma.studentProfile.update({
+    where: { id: studentId },
+    data: {
+      teacherId: match.id,
+      teacherPayRate: rate,
+      teacherPayMode: mode,
+      teacherMonthlyAmount: monthlyAmount,
+      teacherPercentage: percentage,
+    },
+  });
+  return match.id;
+}
+
 // Regenerates a student's recurring lessons (from each schedule entry's own
 // vigência "from" — or today, for an entry with none — through the last
 // class on/before the 15th of the month closing out the next
@@ -114,6 +200,14 @@ export async function syncAllRecurringLessons() {
 export async function syncRecurringLessons(studentId: string) {
   const student = await prisma.studentProfile.findUnique({ where: { id: studentId } });
   if (!student || !student.teacherId) return;
+
+  const resyncedTeacherId = await resyncCurrentTeacherMirror(studentId, student.teacherId, student.teacherHistory, {
+    teacherPayRate: Number(student.teacherPayRate),
+    teacherPayMode: student.teacherPayMode,
+    teacherMonthlyAmount: Number(student.teacherMonthlyAmount),
+    teacherPercentage: Number(student.teacherPercentage),
+  });
+  student.teacherId = resyncedTeacherId;
 
   if (student.status !== "ACTIVE") {
     // Paused/cancelled: no schedule is currently generating anything, so
