@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { StudentDetailView } from "@/components/students/student-detail";
 import {
   getStudentDetail,
-  listActiveTeachersForSelect,
+  listTeachersForSelect,
   listCoursesForSelect,
   listPlansForSelect,
 } from "@/server/queries/students";
@@ -19,15 +19,15 @@ export default async function CoordinatorStudentDetailPage({
   const { id } = await params;
   const { month: monthParamValue } = await searchParams;
   const { year, month } = parseMonthParam(monthParamValue);
-  const [student, teachers, courses, plans, affiliates] = await Promise.all([
-    getStudentDetail(id),
-    listActiveTeachersForSelect(),
+  const student = await getStudentDetail(id);
+  if (!student) notFound();
+
+  const [teachers, courses, plans, affiliates] = await Promise.all([
+    listTeachersForSelect(student.teacherHistory),
     listCoursesForSelect(),
     listPlansForSelect(),
     listActiveAffiliatesForSelect(),
   ]);
-
-  if (!student) notFound();
 
   return (
     <StudentDetailView

@@ -127,6 +127,46 @@ export async function listActiveTeachersForSelect() {
   });
 }
 
+function teacherIdsInHistory(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((e) =>
+      e && typeof e === "object" && typeof (e as Record<string, unknown>).id === "string"
+        ? ((e as Record<string, unknown>).id as string)
+        : null
+    )
+    .filter((id): id is string => Boolean(id));
+}
+
+// Same as listActiveTeachersForSelect, but also includes any teacher this
+// student's own teacherHistory already references even if that teacher's
+// since gone inactive — otherwise TeacherAssignmentEditor's Select has no
+// matching option for an already-chosen inactive teacher and renders that
+// row blank (losing the name from a purely historical record, which
+// should never happen — see the Allison Teacher bug this fixes). A plain
+// new "Adicionar professor"/"Adicionar período" pick can technically also
+// land on that same now-inactive teacher as a result; an admin choosing
+// that on purpose is an edge case not worth a second, narrower list just
+// to prevent it.
+export async function listTeachersForSelect(teacherHistoryJson: unknown) {
+  const active = await prisma.teacherProfile.findMany({
+    where: { user: { active: true } },
+    include: { user: true },
+    orderBy: { user: { name: "asc" } },
+  });
+
+  const missingIds = teacherIdsInHistory(teacherHistoryJson).filter(
+    (id) => !active.some((t) => t.id === id)
+  );
+  if (missingIds.length === 0) return active;
+
+  const inactive = await prisma.teacherProfile.findMany({
+    where: { id: { in: [...new Set(missingIds)] } },
+    include: { user: true },
+  });
+  return [...active, ...inactive];
+}
+
 export async function listCoursesForSelect() {
   return prisma.course.findMany({ orderBy: { name: "asc" } });
 }
