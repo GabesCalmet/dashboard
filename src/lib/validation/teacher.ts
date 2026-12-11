@@ -47,7 +47,6 @@ export const teacherFormSchema = z.object({
   // — see the matching field on the student schema for why.
   birthDateYearUnknown: z.string().optional(),
   pixKey: z.string().optional(),
-  googleCalendarUrl: z.string().optional(),
   notes: z.string().optional(),
 });
 

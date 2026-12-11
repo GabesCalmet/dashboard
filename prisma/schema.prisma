@@ -226,11 +226,6 @@ model TeacherProfile {
   birthDateYearUnknown Boolean @default(false)
   // PIX key for paying this teacher — purely informational, display only.
   pixKey            String?
-  // Link to this teacher's own Google Calendar — the portal's Agenda is
-  // generated from Lesson rows and can drift from whatever the teacher
-  // actually keeps on Google Calendar, so this is just a shortcut to go
-  // check the real thing, not anything the portal reads or syncs with.
-  googleCalendarUrl String?
   notes             String?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt

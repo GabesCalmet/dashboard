@@ -7,10 +7,8 @@ import {
   XCircle,
   Repeat,
   Clock,
-  ExternalLink,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { TeacherAvatarUpload } from "@/components/teachers/teacher-avatar-upload";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatCard } from "@/components/shared/stat-card";
@@ -101,13 +99,6 @@ export function TeacherDetailView({
           </div>
         </div>
         <div className="flex items-center gap-3">
-          {teacher.googleCalendarUrl && (
-            <Button variant="outline" size="sm" asChild>
-              <a href={teacher.googleCalendarUrl} target="_blank" rel="noopener noreferrer">
-                <ExternalLink /> Google Calendar
-              </a>
-            </Button>
-          )}
           {canManage && <TeacherActiveSwitch userId={teacher.userId} active={teacher.user.active} />}
           {canManage && (
             <>
@@ -126,7 +117,6 @@ export function TeacherDetailView({
                   birthDate: teacher.birthDate?.toISOString().slice(0, 10),
                   birthDateYearUnknown: teacher.birthDateYearUnknown,
                   pixKey: teacher.pixKey,
-                  googleCalendarUrl: teacher.googleCalendarUrl,
                   notes: teacher.notes,
                 }}
               />
