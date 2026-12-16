@@ -34,8 +34,6 @@ export async function createStudentCharge(_prev: ActionState, formData: FormData
   const payerName = data.payerName?.trim() || null;
   const date = new Date(data.date);
   const endDate = data.frequency === "RECURRING" && data.endDate ? new Date(data.endDate) : null;
-  const decemberAmount = data.frequency === "RECURRING" ? (data.decemberAmount ?? null) : null;
-  const januaryAmount = data.frequency === "RECURRING" ? (data.januaryAmount ?? null) : null;
 
   const charge = await prisma.studentCharge.create({
     data: {
@@ -47,8 +45,6 @@ export async function createStudentCharge(_prev: ActionState, formData: FormData
       date,
       dueDay: data.frequency === "RECURRING" ? data.dueDay : null,
       endDate,
-      decemberAmount,
-      januaryAmount,
       bankAccount: data.bankAccount,
       category: data.category ?? null,
     },
@@ -63,8 +59,6 @@ export async function createStudentCharge(_prev: ActionState, formData: FormData
       date,
       dueDay: data.frequency === "RECURRING" ? (data.dueDay ?? null) : null,
       endDate,
-      decemberAmount,
-      januaryAmount,
       bankAccount: data.bankAccount,
       category: data.category ?? null,
     },
@@ -103,8 +97,6 @@ export async function updateStudentCharge(
   const payerName = data.payerName?.trim() || null;
   const date = new Date(data.date);
   const endDate = data.frequency === "RECURRING" && data.endDate ? new Date(data.endDate) : null;
-  const decemberAmount = data.frequency === "RECURRING" ? (data.decemberAmount ?? null) : null;
-  const januaryAmount = data.frequency === "RECURRING" ? (data.januaryAmount ?? null) : null;
 
   await prisma.studentCharge.update({
     where: { id: chargeId },
@@ -116,8 +108,6 @@ export async function updateStudentCharge(
       date,
       dueDay: data.frequency === "RECURRING" ? data.dueDay : null,
       endDate,
-      decemberAmount,
-      januaryAmount,
       bankAccount: data.bankAccount,
       category: data.category ?? null,
     },
@@ -130,8 +120,6 @@ export async function updateStudentCharge(
     date,
     dueDay: data.frequency === "RECURRING" ? (data.dueDay ?? null) : null,
     endDate,
-    decemberAmount,
-    januaryAmount,
     bankAccount: data.bankAccount,
     category: data.category ?? null,
   };
@@ -143,9 +131,9 @@ export async function updateStudentCharge(
   const created = await materializeStudentCharge(data.studentId, chargeLike, brazilToday());
 
   // ...and push the edit itself onto whatever Payment row materialize
-  // just skipped over — otherwise a changed amount/dueDay/december-or-
-  // januaryAmount only ever reaches a month that hasn't been generated
-  // yet (see resyncStudentChargePayments).
+  // just skipped over — otherwise a changed amount/dueDay/bank account
+  // only ever reaches a month that hasn't been generated yet (see
+  // resyncStudentChargePayments).
   const updated = await resyncStudentChargePayments(data.studentId, chargeLike);
 
   await recordAudit({
@@ -291,8 +279,6 @@ export async function migrateStudentBillingToCharges() {
           date,
           dueDay: slot.dueDay,
           endDate,
-          decemberAmount: null,
-          januaryAmount: null,
           bankAccount: slot.bankAccount,
           category: null,
         },

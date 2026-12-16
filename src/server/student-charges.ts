@@ -10,8 +10,6 @@ export type StudentChargeLike = {
   date: Date;
   dueDay: number | null;
   endDate: Date | null;
-  decemberAmount: number | null;
-  januaryAmount: number | null;
   bankAccount: BankAccount;
   category: ChargeCategory | null;
 };
@@ -23,16 +21,12 @@ type RawChargeRow = {
   date: Date;
   dueDay: number | null;
   endDate: Date | null;
-  decemberAmount: unknown;
-  januaryAmount: unknown;
   bankAccount: BankAccount;
   category: ChargeCategory | null;
 };
 
 // Converts a raw StudentCharge row (Decimal fields) into StudentChargeLike
-// — the one place every caller funnels through, so adding another
-// per-month override later only means touching this function plus
-// resolveChargeAmount.
+// — the one place every caller funnels through.
 export function toChargeLike<T extends RawChargeRow>(c: T): StudentChargeLike {
   return {
     payerName: c.payerName,
@@ -41,23 +35,9 @@ export function toChargeLike<T extends RawChargeRow>(c: T): StudentChargeLike {
     date: c.date,
     dueDay: c.dueDay,
     endDate: c.endDate,
-    decemberAmount: c.decemberAmount != null ? Number(c.decemberAmount) : null,
-    januaryAmount: c.januaryAmount != null ? Number(c.januaryAmount) : null,
     bankAccount: c.bankAccount,
     category: c.category,
   };
-}
-
-// A RECURRING charge's amount for one specific month — `amount` unless
-// that month is December/January and the matching override is set (every
-// year the charge is active, not just once). ONE_TIME charges have no
-// override slot, since they're already a single specific month.
-function resolveChargeAmount(charge: StudentChargeLike, monthStart: Date): number {
-  if (charge.frequency !== "RECURRING") return charge.amount;
-  const month = monthStart.getMonth();
-  if (month === 11 && charge.decemberAmount != null) return charge.decemberAmount;
-  if (month === 0 && charge.januaryAmount != null) return charge.januaryAmount;
-  return charge.amount;
 }
 
 // A student's billing slot for one specific month — the StudentCharge
@@ -117,7 +97,7 @@ export function getChargeSlotsForMonth(
     if (c.endDate && c.endDate < dueDateFor(monthStart, dueDay)) continue;
     slots.push({
       payerName: c.payerName,
-      amount: resolveChargeAmount(c, monthStart),
+      amount: c.amount,
       dueDay,
       bankAccount: c.bankAccount,
       category: c.category,
@@ -126,6 +106,34 @@ export function getChargeSlotsForMonth(
   }
 
   return slots;
+}
+
+// Manual per-month Payment-row overrides (see PaymentOverrideButton),
+// keyed by `${studentId}:${payerName ?? ""}` — merged into a computed
+// ChargeSlot list so "previsto" reflects an admin's explicit one-off
+// correction for a specific month instead of just the charge's own
+// steady-state default. An override is strictly more certain information
+// than whatever the cadastro says, since it's a deliberate, already-
+// recorded decision about this exact month — see the Flavia
+// December-discount report this was built for.
+async function getManualOverrideAmounts(where: Prisma.PaymentWhereInput): Promise<Map<string, number>> {
+  const rows = await prisma.payment.findMany({
+    where: { ...where, manualOverride: true },
+    select: { studentId: true, payerName: true, amount: true },
+  });
+  return new Map(rows.map((r) => [`${r.studentId}:${r.payerName ?? ""}`, Number(r.amount)]));
+}
+
+function applyManualOverrides(
+  studentId: string,
+  slots: ChargeSlot[],
+  overrides: Map<string, number>
+): ChargeSlot[] {
+  if (overrides.size === 0) return slots;
+  return slots.map((s) => {
+    const override = overrides.get(`${studentId}:${s.payerName ?? ""}`);
+    return override !== undefined ? { ...s, amount: override } : s;
+  });
 }
 
 // A single student's charge slots for one month — used wherever a Payment
@@ -160,10 +168,13 @@ export async function getOwnChargeAmountsForMonth(
   if (studentIds.length === 0) return result;
 
   const monthStart = new Date(referenceMonth.getFullYear(), referenceMonth.getMonth(), 1);
-  const charges = await prisma.studentCharge.findMany({
-    where: { studentId: { in: studentIds } },
-    orderBy: { createdAt: "desc" },
-  });
+  const [charges, overrides] = await Promise.all([
+    prisma.studentCharge.findMany({
+      where: { studentId: { in: studentIds } },
+      orderBy: { createdAt: "desc" },
+    }),
+    getManualOverrideAmounts({ studentId: { in: studentIds }, referenceMonth: monthStart }),
+  ]);
 
   const byStudent = new Map<string, typeof charges>();
   for (const c of charges) {
@@ -173,9 +184,12 @@ export async function getOwnChargeAmountsForMonth(
   }
 
   for (const [studentId, list] of byStudent) {
-    const slot = getChargeSlotsForMonth(list.map(toChargeLike), monthStart).find(
-      (s) => s.payerName === null
+    const slots = applyManualOverrides(
+      studentId,
+      getChargeSlotsForMonth(list.map(toChargeLike), monthStart),
+      overrides
     );
+    const slot = slots.find((s) => s.payerName === null);
     if (slot) result.set(studentId, slot.amount);
   }
 
@@ -195,10 +209,13 @@ export async function getOwnChargeSlotsForMonth(
   if (studentIds.length === 0) return result;
 
   const monthStart = new Date(referenceMonth.getFullYear(), referenceMonth.getMonth(), 1);
-  const charges = await prisma.studentCharge.findMany({
-    where: { studentId: { in: studentIds } },
-    orderBy: { createdAt: "desc" },
-  });
+  const [charges, overrides] = await Promise.all([
+    prisma.studentCharge.findMany({
+      where: { studentId: { in: studentIds } },
+      orderBy: { createdAt: "desc" },
+    }),
+    getManualOverrideAmounts({ studentId: { in: studentIds }, referenceMonth: monthStart }),
+  ]);
 
   const byStudent = new Map<string, typeof charges>();
   for (const c of charges) {
@@ -208,9 +225,12 @@ export async function getOwnChargeSlotsForMonth(
   }
 
   for (const [studentId, list] of byStudent) {
-    const slot = getChargeSlotsForMonth(list.map(toChargeLike), monthStart).find(
-      (s) => s.payerName === null
+    const slots = applyManualOverrides(
+      studentId,
+      getChargeSlotsForMonth(list.map(toChargeLike), monthStart),
+      overrides
     );
+    const slot = slots.find((s) => s.payerName === null);
     if (slot) result.set(studentId, slot);
   }
 
@@ -277,7 +297,7 @@ export async function materializeStudentCharge(
         data: {
           studentId,
           referenceMonth: monthStart,
-          amount: resolveChargeAmount(charge, monthStart),
+          amount: charge.amount,
           dueDate,
           payerName: charge.payerName,
           status: dueDate < now ? "LATE" : "PENDING",
@@ -294,13 +314,10 @@ export async function materializeStudentCharge(
 
 // Re-derives amount/dueDate/bankAccountOverride on every already-
 // materialized Payment row this charge still owns, for whatever edit
-// just happened (a new amount, a moved dueDay, a freshly-set
-// decemberAmount/januaryAmount override, a different bank account...).
-// materializeStudentCharge only ever fills in a month that has no row
-// yet, so without this an edit only ever shows up on a month that
-// hasn't been generated yet — e.g. a decemberAmount edited mid-December
-// only took effect THE FOLLOWING December, since this December's row
-// already existed before the edit. Skips a PAID row (real, settled
+// just happened (a new amount, a moved dueDay, a different bank
+// account...). materializeStudentCharge only ever fills in a month that
+// has no row yet, so without this an edit only ever shows up on a month
+// that hasn't been generated yet. Skips a PAID row (real, settled
 // history) and any row an admin has explicitly hand-edited from the
 // Cobranças table (manualOverride) — both are deliberate exceptions to
 // "the charge definition is the source of truth", same ones
@@ -333,8 +350,7 @@ export async function resyncStudentChargePayments(
 
   let updated = 0;
   for (const row of rows) {
-    const amount =
-      charge.frequency === "ONE_TIME" ? charge.amount : resolveChargeAmount(charge, row.referenceMonth);
+    const amount = charge.amount;
     const dueDate =
       charge.frequency === "ONE_TIME" ? charge.date : dueDateFor(row.referenceMonth, charge.dueDay ?? 10);
 
@@ -366,7 +382,10 @@ export async function resyncStudentChargePayments(
 // revenue for the month.
 export async function getTotalChargeRevenueForMonth(referenceMonth: Date): Promise<number> {
   const monthStart = new Date(referenceMonth.getFullYear(), referenceMonth.getMonth(), 1);
-  const charges = await prisma.studentCharge.findMany({ orderBy: { createdAt: "desc" } });
+  const [charges, overrides] = await Promise.all([
+    prisma.studentCharge.findMany({ orderBy: { createdAt: "desc" } }),
+    getManualOverrideAmounts({ referenceMonth: monthStart }),
+  ]);
 
   const byStudent = new Map<string, typeof charges>();
   for (const c of charges) {
@@ -376,8 +395,12 @@ export async function getTotalChargeRevenueForMonth(referenceMonth: Date): Promi
   }
 
   let total = 0;
-  for (const list of byStudent.values()) {
-    const slots = getChargeSlotsForMonth(list.map(toChargeLike), monthStart);
+  for (const [studentId, list] of byStudent) {
+    const slots = applyManualOverrides(
+      studentId,
+      getChargeSlotsForMonth(list.map(toChargeLike), monthStart),
+      overrides
+    );
     total += slots.reduce((sum, s) => sum + s.amount, 0);
   }
   return total;
@@ -458,8 +481,8 @@ export async function createMissingPaymentsForMonth(referenceMonth: Date) {
 // The one-student counterpart to createMissingPaymentsForMonth above — for
 // when an admin needs to backfill just this student's missing rows right
 // now (e.g. after deleting one stale Payment to pick up a freshly-edited
-// decemberAmount/januaryAmount override) instead of regenerating every
-// student for one month at a time from the Receita page. Walks every
+// charge) instead of regenerating every student for one month at a time
+// from the Receita page. Walks every
 // charge this student has through `through`, via the exact same
 // materializeStudentCharge each charge's own create/edit already calls —
 // so it's just as safe to call repeatedly, never duplicating or touching
@@ -488,8 +511,6 @@ type PausedChargeSnapshot = {
   dueDay: number | null;
   bankAccount: BankAccount;
   category: ChargeCategory | null;
-  decemberAmount: number | null;
-  januaryAmount: number | null;
 };
 
 // Shared by pauseStudentBillingNow and cancelStudentBillingNow — stops
@@ -539,8 +560,6 @@ async function stopStudentBillingCharges(
       dueDay: c.dueDay,
       bankAccount: c.bankAccount,
       category: c.category,
-      decemberAmount: c.decemberAmount != null ? Number(c.decemberAmount) : null,
-      januaryAmount: c.januaryAmount != null ? Number(c.januaryAmount) : null,
     });
 
     await prisma.payment.deleteMany({
@@ -618,8 +637,6 @@ export async function resumeStudentBilling(studentId: string) {
         date: resumeDate,
         dueDay: c.dueDay,
         endDate: null,
-        decemberAmount: c.decemberAmount,
-        januaryAmount: c.januaryAmount,
         bankAccount: c.bankAccount,
         category: c.category,
       },

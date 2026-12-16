@@ -46,8 +46,6 @@ export type StudentChargeRow = {
   date: Date;
   dueDay: number | null;
   endDate: Date | null;
-  decemberAmount: number | null;
-  januaryAmount: number | null;
   bankAccount: BankAccount;
   category: ChargeCategory | null;
 };
@@ -185,8 +183,6 @@ export function StudentChargesTable({
                         date: c.date.toISOString().slice(0, 10),
                         dueDay: c.dueDay,
                         endDate: c.endDate?.toISOString().slice(0, 10),
-                        decemberAmount: c.decemberAmount,
-                        januaryAmount: c.januaryAmount,
                         bankAccount: c.bankAccount,
                         category: c.category,
                       }}
@@ -274,8 +270,6 @@ export function StudentChargesTable({
                               date: c.date.toISOString().slice(0, 10),
                               dueDay: c.dueDay,
                               endDate: c.endDate?.toISOString().slice(0, 10),
-                              decemberAmount: c.decemberAmount,
-                              januaryAmount: c.januaryAmount,
                               bankAccount: c.bankAccount,
                               category: c.category,
                             }}
