@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/server/audit";
 import { brazilToday } from "@/lib/timezone";
 import { studentChargeFormSchema } from "@/lib/validation/student-charge";
-import { materializeStudentCharge } from "@/server/student-charges";
+import { materializeStudentCharge, resyncStudentChargePayments } from "@/server/student-charges";
 import type { ActionState } from "@/server/actions/students";
 
 function revalidateStudentPaths(studentId: string) {
@@ -123,26 +123,30 @@ export async function updateStudentCharge(
     },
   });
 
+  const chargeLike = {
+    payerName,
+    amount: data.amount,
+    frequency: data.frequency,
+    date,
+    dueDay: data.frequency === "RECURRING" ? (data.dueDay ?? null) : null,
+    endDate,
+    decemberAmount,
+    januaryAmount,
+    bankAccount: data.bankAccount,
+    category: data.category ?? null,
+  };
+
   // Re-run the backfill — e.g. the start date was moved earlier, or an
   // endDate was pushed back out — never touches a month that already has
   // its own Payment row (see materializeStudentCharge), so this is safe
   // to run on every edit regardless of what actually changed.
-  const created = await materializeStudentCharge(
-    data.studentId,
-    {
-      payerName,
-      amount: data.amount,
-      frequency: data.frequency,
-      date,
-      dueDay: data.frequency === "RECURRING" ? (data.dueDay ?? null) : null,
-      endDate,
-      decemberAmount,
-      januaryAmount,
-      bankAccount: data.bankAccount,
-      category: data.category ?? null,
-    },
-    brazilToday()
-  );
+  const created = await materializeStudentCharge(data.studentId, chargeLike, brazilToday());
+
+  // ...and push the edit itself onto whatever Payment row materialize
+  // just skipped over — otherwise a changed amount/dueDay/december-or-
+  // januaryAmount only ever reaches a month that hasn't been generated
+  // yet (see resyncStudentChargePayments).
+  const updated = await resyncStudentChargePayments(data.studentId, chargeLike);
 
   await recordAudit({
     entityType: "StudentCharge",
@@ -153,9 +157,11 @@ export async function updateStudentCharge(
   });
 
   revalidateStudentPaths(data.studentId);
+  const parts: string[] = [];
+  if (created > 0) parts.push(`${created} mês(es) gerado(s)`);
+  if (updated > 0) parts.push(`${updated} mês(es) atualizado(s)`);
   return {
-    success:
-      created > 0 ? `Cobrança atualizada — ${created} mês(es) gerado(s).` : "Cobrança atualizada.",
+    success: parts.length > 0 ? `Cobrança atualizada — ${parts.join(", ")}.` : "Cobrança atualizada.",
   };
 }
 

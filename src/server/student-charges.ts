@@ -292,6 +292,70 @@ export async function materializeStudentCharge(
   return created;
 }
 
+// Re-derives amount/dueDate/bankAccountOverride on every already-
+// materialized Payment row this charge still owns, for whatever edit
+// just happened (a new amount, a moved dueDay, a freshly-set
+// decemberAmount/januaryAmount override, a different bank account...).
+// materializeStudentCharge only ever fills in a month that has no row
+// yet, so without this an edit only ever shows up on a month that
+// hasn't been generated yet — e.g. a decemberAmount edited mid-December
+// only took effect THE FOLLOWING December, since this December's row
+// already existed before the edit. Skips a PAID row (real, settled
+// history) and any row an admin has explicitly hand-edited from the
+// Cobranças table (manualOverride) — both are deliberate exceptions to
+// "the charge definition is the source of truth", same ones
+// materializeStudentCharge/createMissingPaymentsForMonth already
+// respect. Returns how many rows were actually changed.
+export async function resyncStudentChargePayments(
+  studentId: string,
+  charge: StudentChargeLike
+): Promise<number> {
+  const chargeMonth = new Date(charge.date.getFullYear(), charge.date.getMonth(), 1);
+  const referenceMonth =
+    charge.frequency === "ONE_TIME"
+      ? { equals: chargeMonth }
+      : {
+          gte: chargeMonth,
+          ...(charge.endDate
+            ? { lte: new Date(charge.endDate.getFullYear(), charge.endDate.getMonth(), 1) }
+            : {}),
+        };
+
+  const rows = await prisma.payment.findMany({
+    where: {
+      studentId,
+      payerName: charge.payerName,
+      status: { not: "PAID" },
+      manualOverride: false,
+      referenceMonth,
+    },
+  });
+
+  let updated = 0;
+  for (const row of rows) {
+    const amount =
+      charge.frequency === "ONE_TIME" ? charge.amount : resolveChargeAmount(charge, row.referenceMonth);
+    const dueDate =
+      charge.frequency === "ONE_TIME" ? charge.date : dueDateFor(row.referenceMonth, charge.dueDay ?? 10);
+
+    if (
+      Number(row.amount) === amount &&
+      row.dueDate.getTime() === dueDate.getTime() &&
+      row.bankAccountOverride === charge.bankAccount
+    ) {
+      continue;
+    }
+
+    await prisma.payment.update({
+      where: { id: row.id },
+      data: { amount, dueDate, bankAccountOverride: charge.bankAccount },
+    });
+    updated++;
+  }
+
+  return updated;
+}
+
 // Sums every active charge slot's amount for a given month, across every
 // student — the StudentCharge-era "Receita prevista" figure (see
 // getFinancialSummary/getPartnerSplitForMonth), replacing the old flat
