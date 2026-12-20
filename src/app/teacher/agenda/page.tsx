@@ -37,7 +37,7 @@ export default async function TeacherAgendaPage() {
               defaultValue={parseBlockedSlots(user.teacherProfile!.blockedSlots)}
             />
             <ScheduleLessonDialog
-              students={students.map((s) => ({ id: s.id, label: s.user.name }))}
+              students={students.map((s) => ({ id: s.id, label: s.groupName ?? s.user.name }))}
               teachers={[]}
               fixedTeacherId={user.teacherProfile!.id}
             />
