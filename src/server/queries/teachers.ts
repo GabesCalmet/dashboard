@@ -59,13 +59,11 @@ type TeacherAssignment = {
 };
 
 // Resolves how a teacher is paid for a specific student/group in a given
-// month — hourly (rate × hours given), a flat monthly amount (unaffected
-// by how many classes actually happen), or a percentage of that month's
-// own StudentCharge amount (same per-lesson proration as HOURLY, just
-// using an equivalent-hourly rate derived from that percentage — see
-// isFlatAssignment) — from the student's teacherHistory entry for that
-// teacher covering the month, if one was configured; else the student's
-// current flat
+// month — hourly (rate × hours given), a flat monthly amount, or a
+// percentage of that month's own StudentCharge amount (both of the latter
+// unaffected by how many classes actually happen) — from the student's
+// teacherHistory entry for that teacher covering the month, if one was
+// configured; else the student's current flat
 // teacherPayRate/teacherPayMode/teacherMonthlyAmount/teacherPercentage, for
 // a still-current assignment that's never had a change recorded; the
 // teacher's own flat hourlyRate is the last-resort fallback for HOURLY, so
@@ -138,15 +136,11 @@ function resolveTeacherAssignment(
   }
   if (match?.mode === "PERCENTAGE") {
     const percentage = match.percentage ?? 0;
-    const monthlyAmount = (chargeOwnAmount * percentage) / 100;
     return {
       assigned: true,
       mode: "PERCENTAGE",
-      rate: equivalentHourlyRate(monthlyAmount, student.lessonSchedule, monthStart, {
-        from: windowFrom,
-        until: windowUntil,
-      }),
-      monthlyAmount,
+      rate: 0,
+      monthlyAmount: (chargeOwnAmount * percentage) / 100,
       percentage,
       windowFrom,
       windowUntil,
@@ -228,12 +222,11 @@ function resolveTeacherAssignment(
     }
     if (student.teacherPayMode === "PERCENTAGE") {
       const percentage = Number(student.teacherPercentage);
-      const monthlyAmount = (chargeOwnAmount * percentage) / 100;
       return {
         assigned: true,
         mode: "PERCENTAGE",
-        rate: equivalentHourlyRate(monthlyAmount, student.lessonSchedule, monthStart),
-        monthlyAmount,
+        rate: 0,
+        monthlyAmount: (chargeOwnAmount * percentage) / 100,
         percentage,
       };
     }
@@ -257,17 +250,12 @@ function resolveTeacherAssignment(
   return { assigned: false, mode: "HOURLY", rate: fallbackHourlyRate, monthlyAmount: 0, percentage: 0 };
 }
 
-// MONTHLY is the only genuinely flat mode left — paid in full regardless
-// of attendance. PERCENTAGE used to be flat too, but teachers are always
-// paid AFTER the fact for classes actually given, independent of whether
-// the student ever pays (see getOwnChargeAmountsForMonth's ignoreEndDate)
-// — so a percentage-mode teacher needs the same per-lesson proration an
-// HOURLY one gets, just using assignment.rate's own equivalent-hourly
-// figure (monthlyAmount ÷ contracted hours — see equivalentHourlyRate)
-// instead of a configured rate. monthlyAmount itself is still carried for
-// display (the full month's worth, attendance aside) and for Contratado.
+// MONTHLY and PERCENTAGE both resolve to a flat amount for the month,
+// already computed into assignment.monthlyAmount — unaffected by how many
+// lessons the student actually had, unlike HOURLY — so every place that
+// handles "this assignment pays a flat fee, not per lesson" checks both.
 function isFlatAssignment(mode: TeacherPayMode): boolean {
-  return mode === "MONTHLY";
+  return mode === "MONTHLY" || mode === "PERCENTAGE";
 }
 
 type LessonScheduleEntry = { weekday?: number; start: string; end: string; from?: string; until?: string };
@@ -638,20 +626,16 @@ export async function getTeacherPayrollForMonth(year: number, month: number) {
         // (a real, realized lesson that date under a different teacher) —
         // that date's credit flows to the covering teacher's own férias
         // instead (see the lesson-driven loop below), so the same class
-        // doesn't provision férias twice. PERCENTAGE never contributes to
-        // it at all (see contratadoFerias' own declaration above) even
-        // though it's priced per-lesson the same way HOURLY is now.
+        // doesn't provision férias twice.
         previstoContrato +=
           resolveContractedLoad(student, monthStart, assignmentWindow).hours * assignment.rate;
-        if (assignment.mode !== "PERCENTAGE") {
-          contratadoFerias +=
-            resolveContractedLoad(
-              student,
-              monthStart,
-              assignmentWindow,
-              coveredBySomeoneElse(realizedTeacherByDate, student.id, t.id)
-            ).hours * assignment.rate;
-        }
+        contratadoFerias +=
+          resolveContractedLoad(
+            student,
+            monthStart,
+            assignmentWindow,
+            coveredBySomeoneElse(realizedTeacherByDate, student.id, t.id)
+          ).hours * assignment.rate;
       }
     }
 
@@ -1141,8 +1125,8 @@ export async function getTeacherPayrollDetail(teacherId: string, year: number, m
         realizedCount: 0,
         realizedHours: 0,
         rate: assignment.rate,
-        mode: assignment.mode,
-        percentage: assignment.percentage,
+        mode: "HOURLY",
+        percentage: 0,
         contractedCount,
         contractedHours,
         contratado: contractedHours * assignment.rate,
@@ -1238,8 +1222,8 @@ export async function getTeacherPayrollDetail(teacherId: string, year: number, m
       realizedCount: 0,
       realizedHours: 0,
       rate,
-      mode: assignment.mode,
-      percentage: assignment.percentage,
+      mode: "HOURLY" as const,
+      percentage: 0,
       contractedCount: contractedLoad.count,
       contractedHours: contractedLoad.hours,
       contratado: contractedLoad.hours * rate,
