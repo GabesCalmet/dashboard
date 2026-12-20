@@ -6,7 +6,18 @@ import { NextResponse, type NextRequest } from "next/server";
 // itself) fetches them directly, and a 307 to /login there breaks
 // "Add to Home Screen"/install entirely instead of just showing a
 // logged-out page.
-const PUBLIC_PATHS = ["/login", "/api/auth/callback", "/manifest.webmanifest", "/sw.js", "/offline.html"];
+// /api/cron is called by Hostinger's cron jobs (plain curl, no Supabase
+// session at all) — each route under it checks its own CRON_SECRET
+// bearer token, so letting it through here just hands authorization off
+// to that check instead of bouncing every cron call to /login first.
+const PUBLIC_PATHS = [
+  "/login",
+  "/api/auth/callback",
+  "/manifest.webmanifest",
+  "/sw.js",
+  "/offline.html",
+  "/api/cron",
+];
 const USER_ID_HEADER = "x-user-id";
 
 function isPublicPath(pathname: string) {
