@@ -515,22 +515,26 @@ type PausedChargeSnapshot = {
 
 // Shared by pauseStudentBillingNow and cancelStudentBillingNow — stops
 // every currently-open RECURRING charge right away (endDate'd to the last
-// month still owed: this month if billCurrentMonth, otherwise last month)
-// and deletes every not-yet-paid Payment row from that point on (any
-// future month, not just this one — e.g. generated ahead of time), so
-// nothing bills going forward either way; a PAID row is real history and
-// is never touched, same principle as everywhere else Payment rows get
-// cleaned up in this app. A charge that's already scheduled to end before
-// the cutoff is left alone — nothing to do. ONE_TIME charges are never
-// touched (a one-off fee isn't part of the ongoing mensalidade either of
-// these stop). Returns each stopped charge's own details, verbatim minus
-// date/endDate, for the caller to snapshot (or not).
+// month still owed: effectiveDate's month if billCurrentMonth, otherwise
+// the month before) and deletes every not-yet-paid Payment row from that
+// point on (any future month, not just this one — e.g. generated ahead of
+// time), so nothing bills going forward either way; a PAID row is real
+// history and is never touched, same principle as everywhere else Payment
+// rows get cleaned up in this app. effectiveDate defaults to today, but a
+// student marked PAUSED/CANCELED late (they actually stopped weeks ago)
+// can backdate it — the cutoff then lands in the past, so any already-
+// generated-but-unpaid Payment row for the months since also gets cleaned
+// up, not just future ones. A charge that's already scheduled to end
+// before the cutoff is left alone — nothing to do. ONE_TIME charges are
+// never touched (a one-off fee isn't part of the ongoing mensalidade
+// either of these stop). Returns each stopped charge's own details,
+// verbatim minus date/endDate, for the caller to snapshot (or not).
 async function stopStudentBillingCharges(
   studentId: string,
-  billCurrentMonth: boolean
+  billCurrentMonth: boolean,
+  effectiveDate: Date = brazilToday()
 ): Promise<PausedChargeSnapshot[]> {
-  const now = brazilToday();
-  const thisMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const thisMonthStart = new Date(effectiveDate.getFullYear(), effectiveDate.getMonth(), 1);
   // First month with no billing at all, going forward with no end in sight.
   const gapStartMonth = billCurrentMonth
     ? new Date(thisMonthStart.getFullYear(), thisMonthStart.getMonth() + 1, 1)
@@ -581,8 +585,12 @@ async function stopStudentBillingCharges(
 // recreate it later. Deliberately doesn't know or guess a resume date —
 // billing only ever comes back when an admin actually sets the student
 // back to ACTIVE, not on any date set here.
-export async function pauseStudentBillingNow(studentId: string, billCurrentMonth: boolean) {
-  const stopped = await stopStudentBillingCharges(studentId, billCurrentMonth);
+export async function pauseStudentBillingNow(
+  studentId: string,
+  billCurrentMonth: boolean,
+  effectiveDate?: Date
+) {
+  const stopped = await stopStudentBillingCharges(studentId, billCurrentMonth, effectiveDate);
 
   await prisma.studentProfile.update({
     where: { id: studentId },
@@ -601,8 +609,12 @@ export async function pauseStudentBillingNow(studentId: string, billCurrentMonth
 // pausedCharges a still-open earlier pause had left behind, so a
 // paused-then-canceled student can never resume into a charge from before
 // the cancellation either.
-export async function cancelStudentBillingNow(studentId: string, billCurrentMonth: boolean) {
-  const stopped = await stopStudentBillingCharges(studentId, billCurrentMonth);
+export async function cancelStudentBillingNow(
+  studentId: string,
+  billCurrentMonth: boolean,
+  effectiveDate?: Date
+) {
+  const stopped = await stopStudentBillingCharges(studentId, billCurrentMonth, effectiveDate);
 
   await prisma.studentProfile.update({
     where: { id: studentId },

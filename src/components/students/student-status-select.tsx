@@ -25,6 +25,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { updateStudentStatus, scheduleStudentStatusChange } from "@/server/actions/students";
 import { studentStatusLabel } from "@/lib/labels";
 import { cn } from "@/lib/utils";
+import { toBrazilDateString } from "@/lib/timezone";
 import type { StudentStatus } from "@prisma/client";
 
 // Same colors as the old read-only Badge (studentStatusVariant) — Ativo
@@ -44,6 +45,7 @@ function monthLabelFor(dateStr: string) {
 }
 
 const currentMonthLabel = new Intl.DateTimeFormat("pt-BR", { month: "long" }).format(new Date());
+const todayStr = toBrazilDateString(new Date());
 
 const copyByTarget = {
   PAUSED: {
@@ -55,6 +57,9 @@ const copyByTarget = {
       "As cobranças ficam paradas até você marcar este aluno como Ativo de novo — a Data de " +
       "contato abaixo é só um lembrete para ligar, não precisa coincidir com a volta.",
     billingNoteLater: "As cobranças param nesse mês e voltam sozinhas só quando o aluno for marcado como Ativo de novo.",
+    billingNoteBackdated:
+      "As cobranças contam só até essa data — meses depois dela, se ainda não pagos, são " +
+      "removidos. A pausa já vale a partir de agora.",
     scheduledToastVerb: "Pausa agendada",
   },
   CANCELED: {
@@ -68,6 +73,10 @@ const copyByTarget = {
     billingNoteLater:
       "Diferente de uma pausa, isto é definitivo: as cobranças param nesse mês e não voltam " +
       "sozinhas — se o aluno voltar um dia, precisa ser recadastrado do zero.",
+    billingNoteBackdated:
+      "Diferente de uma pausa, isto é definitivo: as cobranças contam só até essa data (meses " +
+      "depois dela, se ainda não pagos, são removidos) e não voltam sozinhas — se o aluno " +
+      "voltar um dia, precisa ser recadastrado do zero.",
     scheduledToastVerb: "Cancelamento agendado",
   },
 } as const;
@@ -107,6 +116,12 @@ export function StudentStatusSelect({
   const [billThatMonth, setBillThatMonth] = useState(true);
 
   const copy = dialogTarget ? copyByTarget[dialogTarget] : null;
+  // A date typed into "Em uma data" can be in the future (schedule it,
+  // untouched until the cron applies it) or today/the past (the student
+  // actually stopped already and this is catching the system up — apply
+  // right now, just with the billing cutoff backdated to that date).
+  const isFutureDate = when === "later" && statusDate > todayStr;
+  const isBackdated = when === "later" && Boolean(statusDate) && !isFutureDate;
   const billMonthLabel = when === "later" && statusDate ? monthLabelFor(statusDate) : currentMonthLabel;
 
   function handleChange(value: StudentStatus) {
@@ -134,7 +149,7 @@ export function StudentStatusSelect({
     const target = dialogTarget;
     startTransition(async () => {
       try {
-        if (when === "later") {
+        if (isFutureDate) {
           await scheduleStudentStatusChange(
             studentId,
             target,
@@ -150,7 +165,8 @@ export function StudentStatusSelect({
             target,
             contactDate,
             note,
-            showBillingChoice ? billThatMonth : undefined
+            showBillingChoice ? billThatMonth : undefined,
+            isBackdated ? statusDate : undefined
           );
           toast.success("Status atualizado.");
         }
@@ -185,9 +201,11 @@ export function StudentStatusSelect({
               <DialogHeader>
                 <DialogTitle>{copy.dialogTitle}</DialogTitle>
                 <DialogDescription>
-                  {when === "later"
+                  {isFutureDate
                     ? "Fica tudo como está até a data escolhida — nada muda agora."
-                    : "Quando devemos entrar em contato novamente?"}
+                    : isBackdated
+                      ? "Aplica agora, mas considera a cobrança só até a data escolhida."
+                      : "Quando devemos entrar em contato novamente?"}
                 </DialogDescription>
               </DialogHeader>
 
@@ -208,7 +226,7 @@ export function StudentStatusSelect({
                     size="sm"
                     onClick={() => setWhen("later")}
                   >
-                    Em uma data futura
+                    Em uma data
                   </Button>
                 </div>
               </div>
@@ -217,6 +235,13 @@ export function StudentStatusSelect({
                 <div className="space-y-1.5">
                   <Label htmlFor="status-start-date">A partir de</Label>
                   <DateInput id="status-start-date" value={statusDate} onChange={setStatusDate} required />
+                  <p className="text-xs text-muted-foreground">
+                    {!statusDate
+                      ? "Uma data futura agenda a mudança; hoje ou uma data passada aplica agora, com a cobrança contando só até lá."
+                      : isFutureDate
+                        ? "Data futura — a mudança fica agendada até lá."
+                        : "Aplica agora, considerando a cobrança só até essa data."}
+                  </p>
                 </div>
               )}
 
@@ -242,7 +267,11 @@ export function StudentStatusSelect({
                     </Button>
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    {when === "later" ? copy.billingNoteLater : copy.billingNoteNow}
+                    {isFutureDate
+                      ? copy.billingNoteLater
+                      : isBackdated
+                        ? copy.billingNoteBackdated
+                        : copy.billingNoteNow}
                   </p>
                 </div>
               )}
@@ -266,7 +295,7 @@ export function StudentStatusSelect({
                 </Button>
                 <Button type="button" disabled={!canConfirm || isPending} onClick={confirm}>
                   {isPending && <Loader2 className="animate-spin" />}
-                  {when === "later" ? copy.confirmLater : copy.confirmNow}
+                  {isFutureDate ? copy.confirmLater : copy.confirmNow}
                 </Button>
               </DialogFooter>
             </>

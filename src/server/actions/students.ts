@@ -280,13 +280,19 @@ export async function updateStudentAvatar(userId: string, avatarUrl: string) {
 // aluno" at all. Pausing or canceling always requires a follow-up contact
 // date — see pauseContactDate on the schema (shared by both statuses,
 // despite the name) — which resets pauseContactedAt so each one starts
-// its own fresh reminder.
+// its own fresh reminder. effectiveDate backdates the billing cutoff for
+// a student who should've been paused/canceled earlier than today (they
+// forgot to tell us in time) — status itself still changes right now,
+// only pauseStudentBillingNow/cancelStudentBillingNow's own cutoff moves
+// to that earlier date, so this month and any month since (not yet paid)
+// get cleaned up too instead of only months from today on.
 export async function updateStudentStatus(
   studentId: string,
   status: StudentStatus,
   contactDate?: string,
   note?: string,
-  billCurrentMonth?: boolean
+  billCurrentMonth?: boolean,
+  effectiveDate?: string
 ) {
   const actor = await requireRole("ADMIN", "COORDINATOR");
   const isStopping = status === "PAUSED" || status === "CANCELED";
@@ -327,10 +333,11 @@ export async function updateStudentStatus(
   // status back to ACTIVE — see resumeStudentBilling); canceling stops it
   // for good, with nothing kept to restore later.
   if (actor.role === "ADMIN") {
+    const billingEffectiveDate = effectiveDate ? new Date(effectiveDate) : undefined;
     if (status === "PAUSED") {
-      await pauseStudentBillingNow(studentId, billCurrentMonth ?? true);
+      await pauseStudentBillingNow(studentId, billCurrentMonth ?? true, billingEffectiveDate);
     } else if (status === "CANCELED") {
-      await cancelStudentBillingNow(studentId, billCurrentMonth ?? true);
+      await cancelStudentBillingNow(studentId, billCurrentMonth ?? true, billingEffectiveDate);
     } else if (status === "ACTIVE" && before.status === "PAUSED") {
       await resumeStudentBilling(studentId);
     }
