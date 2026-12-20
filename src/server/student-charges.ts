@@ -62,7 +62,15 @@ export type ChargeSlot = {
 // already an explicit window rather than something to infer.
 export function getChargeSlotsForMonth(
   charges: StudentChargeLike[],
-  referenceMonth: Date
+  referenceMonth: Date,
+  // ignoreEndDate exists for getOwnChargeAmountsForMonth's sake (teacher
+  // payroll's Percentual basis) — a paused/canceled student's charge gets
+  // endDate'd the moment billing stops, but a lesson actually given that
+  // same month still needs a real tuition figure to compute the
+  // teacher's cut from, not whatever's left once billing already
+  // stopped (0). Never pass this for anything revenue-facing ("previsto"
+  // must still read 0 once a charge's own window has genuinely ended).
+  { ignoreEndDate = false }: { ignoreEndDate?: boolean } = {}
 ): ChargeSlot[] {
   const monthStart = new Date(referenceMonth.getFullYear(), referenceMonth.getMonth(), 1);
   const slots: ChargeSlot[] = [];
@@ -94,7 +102,7 @@ export function getChargeSlotsForMonth(
     // the student's last day was Nov 7th but the charge is due the 12th)
     // means this month was never actually owed, so it's excluded too, not
     // just the months after it.
-    if (c.endDate && c.endDate < dueDateFor(monthStart, dueDay)) continue;
+    if (!ignoreEndDate && c.endDate && c.endDate < dueDateFor(monthStart, dueDay)) continue;
     slots.push({
       payerName: c.payerName,
       amount: c.amount,
@@ -159,7 +167,11 @@ export async function getStudentChargeSlotsForMonth(
 // null) is relevant there — a third party's or group member's portion
 // isn't what the assigned teacher's percentage is computed against.
 // Missing from the returned map means "no active own-charge this month,"
-// which callers should treat as 0.
+// which callers should treat as 0. Deliberately ignores the charge's own
+// endDate (see getChargeSlotsForMonth's ignoreEndDate) — a student who
+// paused/canceled mid-month still had real lessons given that month, and
+// the teacher's percentage still needs a real tuition figure to be
+// computed from, not 0 just because billing itself already stopped.
 export async function getOwnChargeAmountsForMonth(
   studentIds: string[],
   referenceMonth: Date
@@ -186,7 +198,7 @@ export async function getOwnChargeAmountsForMonth(
   for (const [studentId, list] of byStudent) {
     const slots = applyManualOverrides(
       studentId,
-      getChargeSlotsForMonth(list.map(toChargeLike), monthStart),
+      getChargeSlotsForMonth(list.map(toChargeLike), monthStart, { ignoreEndDate: true }),
       overrides
     );
     const slot = slots.find((s) => s.payerName === null);
