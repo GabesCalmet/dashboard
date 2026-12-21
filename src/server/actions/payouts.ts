@@ -96,6 +96,39 @@ export async function addPartnerPayout(
   revalidatePayoutPaths();
 }
 
+// Same idea as addTeacherPayout/addPartnerPayout, for the school's annual
+// Férias bill — amount, date, and account are all typed in by hand, so it
+// can be paid in installments (or from more than one account) too. Scoped
+// by year alone (month is just metadata — see getPaidFeriasTotal). Only
+// the sum of these counts toward the Gastos page's Férias Atual box and
+// Lucro (ano); the accrual-based provision itself (Previsto here, and the
+// whole /admin/financial/ferias page) is untouched.
+export async function addFeriasPayout(
+  year: number,
+  amount: number,
+  paidAt: Date,
+  bankAccount: BankAccount,
+  notes?: string
+) {
+  const actor = await requireRole("ADMIN");
+  if (!Number.isFinite(amount) || amount <= 0) throw new Error("Informe um valor válido.");
+  if (Number.isNaN(paidAt.getTime())) throw new Error("Informe uma data válida.");
+
+  const payout = await prisma.payout.create({
+    data: { kind: "FERIAS", year, month: paidAt.getMonth(), amount, paidAt, bankAccount, notes: notes || null },
+  });
+
+  await recordAudit({
+    entityType: "Payout",
+    entityId: payout.id,
+    action: "CREATE",
+    actor,
+    changes: { kind: "FERIAS", year, amount, paidAt: paidAt.toISOString(), bankAccount, notes: notes || null },
+  });
+
+  revalidatePayoutPaths();
+}
+
 // Edits one already-recorded payment (teacher or partner) in place — the
 // amount, date, and/or account can all be corrected without deleting and
 // re-adding the entry (which would lose its place in the list and

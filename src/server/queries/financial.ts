@@ -11,7 +11,7 @@ import {
   type StudentChargeLike,
 } from "@/server/student-charges";
 import { getTeacherPayrollForMonth, getTeacherPayrollDetail, getTeacherFeriasForYear } from "@/server/queries/teachers";
-import { getPaidTeacherPayrollTotal, getPartnerPayoutAmount } from "@/server/queries/payouts";
+import { getPaidTeacherPayrollTotal, getPartnerPayoutAmount, getPaidFeriasTotal } from "@/server/queries/payouts";
 import type { BankAccount, ChargeCategory, Expense, PaymentStatus, StudentCharge } from "@prisma/client";
 
 // Groups a flat list of StudentCharge rows (already ordered newest-first,
@@ -704,7 +704,13 @@ export async function getFinancialSummary(year?: number, month?: number) {
   });
 
   const ytdGrossRevenue = yearlyChart.reduce((sum, m) => sum + m.receita, 0);
-  const ytdExpenses = yearlyChart.reduce((sum, m) => sum + m.gasto, 0);
+  // Férias is an annual bill, not a monthly one (see the Gastos page's own
+  // Férias box), so it isn't part of any single month's `gasto` above —
+  // added once here instead, capped at what's actually been paid through
+  // the viewed month (getPaidFeriasTotal), same "only what's actually
+  // happened counts" rule every other realizado figure here follows.
+  const feriasAnnualPaid = await getPaidFeriasTotal(viewedMonth.getFullYear(), monthEnd);
+  const ytdExpenses = yearlyChart.reduce((sum, m) => sum + m.gasto, 0) + feriasAnnualPaid;
 
   return {
     revenueRealized,
@@ -720,7 +726,9 @@ export async function getFinancialSummary(year?: number, month?: number) {
     feriasMonthlyPrevisto: ferias.totals.monthly,
     feriasMonthlyRealizado: ferias.totals.monthly,
     feriasAnnualPrevisto: ferias.totals.annual,
-    feriasAnnualRealizado: ferias.totals.annual,
+    // What's actually been paid toward it this year (see the Gastos page's
+    // Férias box/Payout entries) — no longer just a duplicate of Previsto.
+    feriasAnnualRealizado: feriasAnnualPaid,
     ytdGrossRevenue,
     ytdExpenses,
     ytdProfit: ytdGrossRevenue - ytdExpenses,

@@ -1,14 +1,21 @@
 import Link from "next/link";
-import { ArrowLeft, Users, Megaphone, Handshake, FlaskConical, MoreHorizontal } from "lucide-react";
+import { endOfMonth } from "date-fns";
+import { ArrowLeft, Users, Megaphone, Handshake, FlaskConical, MoreHorizontal, PiggyBank } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatCard } from "@/components/shared/stat-card";
 import { ExpensesTable } from "@/components/financial/expenses-table";
 import { ExpenseFormDialog } from "@/components/financial/expense-form-dialog";
 import { MonthNav } from "@/components/financial/month-nav";
+import { FeriasPayoutSection } from "@/components/financial/ferias-payout-section";
 import { listExpensesForMonth, getExpenseCategoryTotals } from "@/server/queries/expenses";
-import { getTeacherPayrollForMonth } from "@/server/queries/teachers";
+import { getTeacherPayrollForMonth, getTeacherFeriasForYear } from "@/server/queries/teachers";
 import { getPartnerSplitForMonth } from "@/server/queries/financial";
-import { getPaidTeacherPayrollTotal, getPartnerPayoutEntries } from "@/server/queries/payouts";
+import {
+  getPaidTeacherPayrollTotal,
+  getPartnerPayoutEntries,
+  getPaidFeriasTotal,
+  getFeriasPayoutEntries,
+} from "@/server/queries/payouts";
 import { parseMonthParam, monthParam } from "@/lib/month-param";
 import { formatCurrency } from "@/lib/labels";
 
@@ -28,19 +35,37 @@ export default async function AdminFinancialGastosPage({
   const { month: monthParamValue } = await searchParams;
   const { year, month } = parseMonthParam(monthParamValue);
 
-  const [expenses, categoryTotals, payroll, paidTeacherTotal, partnerSplit, joeEntries, gabrielEntries] =
-    await Promise.all([
-      listExpensesForMonth(year, month),
-      getExpenseCategoryTotals(year, month),
-      getTeacherPayrollForMonth(year, month),
-      // Realizado for Professores is what's actually been marked paid this
-      // month (see the Payout model) — not the live accrual figure, which
-      // stays available as "Previsto" and on the per-teacher breakdown page.
-      getPaidTeacherPayrollTotal(year, month),
-      getPartnerSplitForMonth(year, month),
-      getPartnerPayoutEntries("PARTNER_JOE", year, month),
-      getPartnerPayoutEntries("PARTNER_GABRIEL", year, month),
-    ]);
+  const [
+    expenses,
+    categoryTotals,
+    payroll,
+    paidTeacherTotal,
+    partnerSplit,
+    joeEntries,
+    gabrielEntries,
+    ferias,
+    feriasPaid,
+    feriasEntries,
+  ] = await Promise.all([
+    listExpensesForMonth(year, month),
+    getExpenseCategoryTotals(year, month),
+    getTeacherPayrollForMonth(year, month),
+    // Realizado for Professores is what's actually been marked paid this
+    // month (see the Payout model) — not the live accrual figure, which
+    // stays available as "Previsto" and on the per-teacher breakdown page.
+    getPaidTeacherPayrollTotal(year, month),
+    getPartnerSplitForMonth(year, month),
+    getPartnerPayoutEntries("PARTNER_JOE", year, month),
+    getPartnerPayoutEntries("PARTNER_GABRIEL", year, month),
+    // Férias is an annual bill, not a monthly one — Previsto is the
+    // accrual-based provision from January through the viewed month (same
+    // figure as /admin/financial/ferias's Anual column), Atual is whatever's
+    // actually been paid toward it so far this year (capped at the viewed
+    // month, same as every other realizado figure here).
+    getTeacherFeriasForYear(year, month),
+    getPaidFeriasTotal(year, endOfMonth(new Date(year, month, 1))),
+    getFeriasPayoutEntries(year),
+  ]);
 
   const total = expenses.reduce((sum, e) => sum + e.effectiveAmount, 0);
   const defaultDate = new Date(year, month, 1).toISOString().slice(0, 10);
@@ -147,6 +172,40 @@ export default async function AdminFinancialGastosPage({
             accent
           />
         ))}
+      </div>
+
+      {/* Férias is an annual bill, not a monthly one (unlike the boxes
+          above) — its own section, same split as Parceiros (Previsto/Atual
+          boxes + a place to register each actual payment), but scoped by
+          year instead of month. */}
+      <h2 className="mb-3 text-sm font-semibold">Férias (provisão anual)</h2>
+      <div className="mb-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <StatCard
+          label="Previsto (ano)"
+          value={formatCurrency(ferias.totals.annual)}
+          icon={PiggyBank}
+          href={`/admin/financial/ferias?month=${monthParam(year, month)}`}
+        />
+        <StatCard
+          label="Atual (ano)"
+          value={formatCurrency(feriasPaid)}
+          icon={PiggyBank}
+          href={`/admin/financial/ferias?month=${monthParam(year, month)}`}
+          accent
+        />
+      </div>
+      <div className="mb-6">
+        <FeriasPayoutSection
+          year={year}
+          previsto={ferias.totals.annual}
+          entries={feriasEntries.map((e) => ({
+            id: e.id,
+            amount: Number(e.amount),
+            paidAt: e.paidAt,
+            bankAccount: e.bankAccount,
+            notes: e.notes,
+          }))}
+        />
       </div>
 
       <ExpensesTable

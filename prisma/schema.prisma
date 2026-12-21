@@ -811,25 +811,30 @@ enum PayoutKind {
   TEACHER
   PARTNER_JOE
   PARTNER_GABRIEL
+  FERIAS
 }
 
-// Actual cash paid out to a teacher or a partner (Joe/Gabriel) for a given
-// month. Previsto (teacher payroll, the Parceiros split) stays a live
-// forecast computed from classes given/revenue collected — but it only
-// counts as a real "gasto" (Gasto efetuado, Em caixa, the Gastos page's
-// Professores/Parceiros Realizado boxes) once someone marks that month
-// paid here. amount is locked in at the moment it's marked, not
-// recomputed later, so a paid month stays stable even if the underlying
-// data (a rate correction, a late-reported lesson) changes afterward.
-// Doesn't affect the teacher's own payroll view or Férias provisioning —
-// both stay accrual-based (see REALIZED_STATUSES in teachers.ts).
+// Actual cash paid out — to a teacher, a partner (Joe/Gabriel), or the
+// school's own annual Férias provision — for a given month (TEACHER/
+// PARTNER_*) or year (FERIAS, where month is just "which month it was
+// actually paid in," not a scoping key — every FERIAS payout for a year
+// is summed together regardless of month). Previsto (teacher payroll, the
+// Parceiros split, the Férias accrual) stays a live forecast computed from
+// classes given/revenue collected — but it only counts as a real "gasto"
+// (Gasto efetuado, Em caixa, the Gastos page's boxes, Lucro (ano) for
+// FERIAS) once someone marks it paid here. amount is locked in at the
+// moment it's marked, not recomputed later, so a paid month/year stays
+// stable even if the underlying data (a rate correction, a late-reported
+// lesson) changes afterward. Doesn't affect the teacher's own payroll view
+// or Férias provisioning itself — both stay accrual-based (see
+// REALIZED_STATUSES in teachers.ts).
 model Payout {
   id          String          @id @default(uuid())
   kind        PayoutKind
   teacherId   String? // set only when kind == TEACHER
   teacher     TeacherProfile? @relation(fields: [teacherId], references: [id], onDelete: Cascade)
   year        Int
-  month       Int // 0-indexed, same convention as the rest of the app
+  month       Int // 0-indexed, same convention as the rest of the app — ignored as a scoping key for FERIAS (see above)
   amount      Decimal         @db.Decimal(10, 2)
   // Which account this payout actually came out of — same accounts as
   // Expense.bankAccount, so getBankBalances can deduct it from the right

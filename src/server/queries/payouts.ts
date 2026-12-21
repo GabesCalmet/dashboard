@@ -75,3 +75,30 @@ export async function getPartnerPayoutEntries(
     orderBy: { paidAt: "asc" },
   });
 }
+
+// Sum of Férias payouts for a year, up through a given point in time — an
+// annual bill, not a monthly one, so (unlike teacher/partner payouts) this
+// is scoped by year alone, not year+month; `through` caps it at whatever
+// point in time is being viewed (the Gastos page's own month, Lucro (ano)'s
+// "through the viewed month"), consistent with every other realizado
+// figure on those pages, even though in practice these only get logged
+// around year-end (see the Dezembro/Janeiro split on the Férias page).
+export async function getPaidFeriasTotal(year: number, through: Date) {
+  const agg = await prisma.payout.aggregate({
+    where: { kind: "FERIAS", year, paidAt: { lte: through } },
+    _sum: { amount: true },
+  });
+  return Number(agg._sum.amount ?? 0);
+}
+
+// Every Férias payment entry recorded for a year, oldest first — for the
+// Gastos page's Férias box, where each can be edited or removed. Not
+// capped by `through` (unlike getPaidFeriasTotal) — the full list for the
+// year, same as the Parceiros/teacher entry lists show everything on
+// record rather than only what counts toward a specific point in time.
+export async function getFeriasPayoutEntries(year: number) {
+  return prisma.payout.findMany({
+    where: { kind: "FERIAS", year },
+    orderBy: { paidAt: "asc" },
+  });
+}
