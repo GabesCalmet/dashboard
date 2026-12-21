@@ -97,12 +97,23 @@ export function getChargeSlotsForMonth(
     const startMonth = new Date(c.date.getFullYear(), c.date.getMonth(), 1);
     if (startMonth > monthStart) continue;
     const dueDay = c.dueDay ?? 10;
-    // Compared against this month's actual due date, not just the month
-    // itself — an endDate that falls before this month's due day (e.g.
-    // the student's last day was Nov 7th but the charge is due the 12th)
-    // means this month was never actually owed, so it's excluded too, not
-    // just the months after it.
-    if (!ignoreEndDate && c.endDate && c.endDate < dueDateFor(monthStart, dueDay)) continue;
+    if (c.endDate) {
+      // Compared against this month's actual due date, not just the month
+      // itself — an endDate that falls before this month's due day (e.g.
+      // the student's last day was Nov 7th but the charge is due the 12th)
+      // means this month was never actually owed, so it's excluded too, not
+      // just the months after it.
+      // ignoreEndDate only extends that grace through the calendar month
+      // the charge actually ended in — the month a pause/cancel took
+      // effect still needs a real tuition figure so the teacher's
+      // Percentual cut for lessons actually given that month isn't 0 — but
+      // every month after that, the charge is genuinely gone, same as
+      // anywhere else; otherwise a paused/canceled student's last known
+      // charge would keep paying the teacher forever.
+      const endMonth = new Date(c.endDate.getFullYear(), c.endDate.getMonth(), 1);
+      const stillOwed = ignoreEndDate ? endMonth >= monthStart : c.endDate >= dueDateFor(monthStart, dueDay);
+      if (!stillOwed) continue;
+    }
     slots.push({
       payerName: c.payerName,
       amount: c.amount,
