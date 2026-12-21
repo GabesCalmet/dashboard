@@ -36,7 +36,7 @@ export default async function AdminFeriasPage({
 
       <PageHeader
         title="Férias (provisão)"
-        description="8,3% do que cada professor tem contratado, mês a mês (lessonsPerMonth × duração da aula × valor/hora, ou o valor mensal fixo) — não depende de aula dada ou não. Assignments pagos por porcentagem não entram nessa conta."
+        description="8,3% do que cada professor acumula, mês a mês — para horista, sobre o valor realizado (aulas de fato dadas); para mensal fixo, sobre o valor mensal (independente de aula dada ou não). Assignments pagos por porcentagem não entram nessa conta. Dezembro e Janeiro mostram a provisão anual dividida em duas parcelas iguais (50% cada)."
       />
 
       <div className="mb-4">
@@ -50,6 +50,8 @@ export default async function AdminFeriasPage({
               <TableHead className="text-base font-bold text-secondary-foreground">Professor</TableHead>
               <TableHead className="text-base font-bold text-secondary-foreground">Mensal</TableHead>
               <TableHead className="text-base font-bold text-secondary-foreground">Anual</TableHead>
+              <TableHead className="text-base font-bold text-secondary-foreground">Dezembro</TableHead>
+              <TableHead className="text-base font-bold text-secondary-foreground">Janeiro</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -65,11 +67,13 @@ export default async function AdminFeriasPage({
                 </TableCell>
                 <TableCell>{formatCurrency(t.monthlyProvision)}</TableCell>
                 <TableCell>{formatCurrency(t.annualProvision)}</TableCell>
+                <TableCell>{formatCurrency(t.annualProvision * 0.5)}</TableCell>
+                <TableCell>{formatCurrency(t.annualProvision * 0.5)}</TableCell>
               </TableRow>
             ))}
             {teachers.length === 0 && (
               <TableRow>
-                <TableCell colSpan={3} className="py-10 text-center text-muted-foreground">
+                <TableCell colSpan={5} className="py-10 text-center text-muted-foreground">
                   Nenhum professor ativo.
                 </TableCell>
               </TableRow>
@@ -84,6 +88,12 @@ export default async function AdminFeriasPage({
                 </TableCell>
                 <TableCell className="text-base font-bold text-secondary-foreground">
                   {formatCurrency(totals.annual)}
+                </TableCell>
+                <TableCell className="text-base font-bold text-secondary-foreground">
+                  {formatCurrency(totals.annual * 0.5)}
+                </TableCell>
+                <TableCell className="text-base font-bold text-secondary-foreground">
+                  {formatCurrency(totals.annual * 0.5)}
                 </TableCell>
               </TableRow>
             </TableFooter>
