@@ -49,15 +49,16 @@ export default async function AdminFinancialPage({
     (c) => c.category === "MARKETING" || c.category === "RD" || c.category === "OUTROS"
   );
   // "Lucro final" is what's actually left for the school after its own
-  // running costs (Marketing/R&D/Outros/Férias) come out of its own 1/3
-  // share — "Para a escola" by itself still overstates it, since those
-  // costs aren't paid by the partners' shares.
+  // running costs (Marketing/R&D/Outros) come out of its own 1/3 share —
+  // "Para a escola" by itself still overstates it, since those costs
+  // aren't paid by the partners' shares. Férias doesn't factor in here —
+  // it's provisioned/tracked on its own (see the Férias section below and
+  // /admin/financial/ferias), not treated as a bill against this month's
+  // profit.
   const manualTotalRealizado = manualCategories.reduce((sum, c) => sum + c.realizado, 0);
   const manualTotalPrevisto = manualCategories.reduce((sum, c) => sum + c.previsto, 0);
-  const lucroFinalRealizado =
-    data.partnerSplit.realizado.school - manualTotalRealizado - data.feriasMonthlyRealizado;
-  const lucroFinalPrevisto =
-    data.partnerSplit.previsto.school - manualTotalPrevisto - data.feriasMonthlyPrevisto;
+  const lucroFinalRealizado = data.partnerSplit.realizado.school - manualTotalRealizado;
+  const lucroFinalPrevisto = data.partnerSplit.previsto.school - manualTotalPrevisto;
 
   return (
     <div>
@@ -176,12 +177,6 @@ export default async function AdminFinancialPage({
                     href={`/admin/financial/gastos/categoria/${c.category.toLowerCase()}?month=${monthQuery}`}
                   />
                 ))}
-                <SummaryRow
-                  label="Férias"
-                  value={data.feriasMonthlyRealizado}
-                  tone="destructive"
-                  href={`/admin/financial/ferias?month=${monthQuery}`}
-                />
                 <SummaryRow label="Lucro final" value={lucroFinalRealizado} tone="accent" />
               </div>
             </div>
@@ -219,12 +214,6 @@ export default async function AdminFinancialPage({
                     href={`/admin/financial/gastos/categoria/${c.category.toLowerCase()}?month=${monthQuery}`}
                   />
                 ))}
-                <SummaryRow
-                  label="Férias"
-                  value={data.feriasMonthlyPrevisto}
-                  tone="destructive"
-                  href={`/admin/financial/ferias?month=${monthQuery}`}
-                />
                 <SummaryRow label="Lucro final" value={lucroFinalPrevisto} tone="accent" />
               </div>
             </div>
