@@ -1234,10 +1234,16 @@ export async function getTeacherPayrollDetail(teacherId: string, year: number, m
   // A "grupo" cadastro should show its group name here, not the owner's
   // own name — same rule as the student detail page header.
   const studentNameById = new Map(students.map((s) => [s.id, s.groupName ?? s.user.name]));
+  // Whether this is a "grupo" cadastro at all — for the teacher payment
+  // PDF's Individual/Grupo/Contrato especial split (see
+  // teacher-payment-document.tsx), which can't tell from studentName alone
+  // (a group's own name could coincidentally read like a person's name).
+  const isGroupById = new Map(students.map((s) => [s.id, Boolean(s.groupName)]));
   const studentTotals = [...byStudent.entries()]
     .map(([studentId, t]) => ({
       studentId,
       studentName: studentNameById.get(studentId) ?? "Aluno removido",
+      isGroup: isGroupById.get(studentId) ?? false,
       ...t,
     }))
     .sort((a, b) => b.previsto - a.previsto);

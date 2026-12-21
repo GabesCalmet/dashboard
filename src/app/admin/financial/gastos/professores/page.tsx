@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Download } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { MonthNav } from "@/components/financial/month-nav";
 import { TeacherPayoutCell } from "@/components/financial/teacher-payout-cell";
+import { Button } from "@/components/ui/button";
 import {
   Table,
   TableBody,
@@ -92,9 +93,16 @@ export default async function AdminTeacherPayrollPage({
                 }))}
               />
             </div>
-            <div>
-              <p className="text-xs text-muted-foreground">PIX</p>
-              <p>{r.pixKey || "—"}</p>
+            <div className="flex items-end justify-between gap-2">
+              <div>
+                <p className="text-xs text-muted-foreground">PIX</p>
+                <p>{r.pixKey || "—"}</p>
+              </div>
+              <Button asChild variant="outline" size="icon" title="Baixar pagamento em PDF">
+                <Link href={`/admin/financial/gastos/professores/${r.teacherId}/pagamento?month=${monthQuery}`}>
+                  <Download className="size-4" />
+                </Link>
+              </Button>
             </div>
           </div>
         ))}
@@ -168,7 +176,18 @@ export default async function AdminTeacherPayrollPage({
                     }))}
                   />
                 </TableCell>
-                <TableCell>{r.pixKey || "—"}</TableCell>
+                <TableCell>
+                  <div className="flex items-center justify-between gap-2">
+                    <span>{r.pixKey || "—"}</span>
+                    <Button asChild variant="outline" size="icon" title="Baixar pagamento em PDF">
+                      <Link
+                        href={`/admin/financial/gastos/professores/${r.teacherId}/pagamento?month=${monthQuery}`}
+                      >
+                        <Download className="size-4" />
+                      </Link>
+                    </Button>
+                  </div>
+                </TableCell>
               </TableRow>
             ))}
             {rows.length === 0 && (
