@@ -51,9 +51,9 @@ type TeacherAssignment = {
   // narrower than the calendar month when a student switched teachers
   // mid-month. Undefined means this assignment isn't bounded by an
   // explicit history entry (the "current teacher, nothing on record"
-  // fallback) — open-ended for resolveContractedLoad's purposes. Used so
-  // a teacher's Contratado figure only counts real schedule occurrences
-  // within their OWN slice of the month, not the whole month's worth.
+  // fallback). Not used by the Contratado split (resolveContractedSplit
+  // works from realized attendance counts, not date windows) — kept here
+  // purely for display/debugging context about which history entry matched.
   windowFrom?: Date;
   windowUntil?: Date;
 };
@@ -282,138 +282,116 @@ function classDurationMinutes(e: { start: string; end: string }): number {
   return diff > 0 ? diff : DEFAULT_MIN;
 }
 
-function maxDate(...dates: (Date | null | undefined)[]): Date {
-  return dates.filter((d): d is Date => !!d).reduce((a, b) => (b > a ? b : a));
+// The student's own flat "Aulas contratadas por mês" figure (see
+// StudentClassConfigCard's "Editar aulas contratadas" dialog) for this
+// month, resolved from whichever lessonsPerMonthHistory entry covers it —
+// an admin-typed monthly count (always a clean multiple of how many times
+// a week the student has class, e.g. 4/8/12/16), not a count of how many
+// of the weekly schedule's weekdays the calendar happens to contain this
+// particular month (which varies month to month and used to make
+// Contratado drift away from round numbers for no real reason).
+function resolveLessonsPerMonth(
+  student: { lessonsPerMonth: unknown; lessonsPerMonthHistory: unknown },
+  referenceMonth: Date
+): number {
+  return resolveHistoricalAmount(student.lessonsPerMonth, student.lessonsPerMonthHistory, referenceMonth);
 }
 
-function minDate(...dates: (Date | null | undefined)[]): Date {
-  return dates.filter((d): d is Date => !!d).reduce((a, b) => (b < a ? b : a));
-}
-
-// Plain "YYYY-MM-DD" key for a calendar-date Date (one of our own
-// server-constructed new Date(y,m,d) values, not a real timestamped
-// instant) — read with local getters, which on this server (always UTC)
-// are exactly the intended calendar day, same convention monthStart/
-// monthEnd already use throughout this file. NOT for a real Lesson's
-// scheduledAt (an actual UTC instant) — that needs toBrazilDateString
-// instead, to correctly read back which Brazil calendar day it falls on.
-function dateKey(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-// Every date a given weekday (0=Sun..6=Sat) falls on within [from, until],
-// both inclusive — mirrors the exact cursor-stepping logic
-// syncRecurringLessons uses to generate real lessons from a weekly
-// schedule, just enumerated directly instead of looping week by week.
-function weekdayOccurrenceDates(from: Date, until: Date, weekday: number): Date[] {
-  if (from > until) return [];
-  const cursor = new Date(from.getFullYear(), from.getMonth(), from.getDate());
-  const daysUntilTarget = (weekday - cursor.getDay() + 7) % 7;
-  cursor.setDate(cursor.getDate() + daysUntilTarget);
-  const dates: Date[] = [];
-  while (cursor <= until) {
-    dates.push(new Date(cursor));
-    cursor.setDate(cursor.getDate() + 7);
-  }
-  return dates;
-}
-
-// For crediting a contracted occurrence to whoever actually covered it —
-// not always the cadastro-nominal teacher. Maps each student to their own
-// studentId -> dateKey -> teacherId of every REALIZED lesson that month
-// (any teacher, not scoped to one), built once from the month's full
-// lesson list so a nominal teacher's own resolveContractedLoad can skip
-// any occurrence someone else is definitively known to have covered (the
-// credit for that date instead flows to the real covering teacher via the
-// lesson-driven loops in getTeacherPayrollForMonth/Detail). A date with no
-// entry here — not yet generated, still SCHEDULED, or canceled with no
-// realized outcome — stays with the nominal teacher as a forecast,
-// unaffected by attendance, same as always.
-function buildRealizedTeacherByDate(
-  lessons: { studentId: string; teacherId: string; status: LessonStatus; scheduledAt: Date }[]
-): Map<string, Map<string, string>> {
-  const byStudent = new Map<string, Map<string, string>>();
-  for (const l of lessons) {
-    if (!(REALIZED_STATUSES as readonly string[]).includes(l.status)) continue;
-    const studentMap = byStudent.get(l.studentId) ?? new Map<string, string>();
-    studentMap.set(toBrazilDateString(l.scheduledAt), l.teacherId);
-    byStudent.set(l.studentId, studentMap);
-  }
-  return byStudent;
-}
-
-// resolveContractedLoad's isCoveredByOtherTeacher predicate, built from
-// buildRealizedTeacherByDate's map — true for a date a real, realized
-// lesson shows was actually covered by someone OTHER than teacherId.
-function coveredBySomeoneElse(
-  realizedTeacherByDate: Map<string, Map<string, string>>,
-  studentId: string,
-  teacherId: string
-): (date: Date) => boolean {
-  return (date) => {
-    const coveringTeacherId = realizedTeacherByDate.get(studentId)?.get(dateKey(date));
-    return coveringTeacherId !== undefined && coveringTeacherId !== teacherId;
-  };
-}
-
-// How many classes/hours a student is actually contracted for in a given
-// month — counted directly from the real weekly schedule (lessonSchedule),
-// not approximated from lessonsPerMonth. Each schedule entry contributes
-// one occurrence per real weekday it falls on, within the intersection of
-// the calendar month, the teacher's OWN assignment window (narrower than
-// the whole month when a student switched teachers mid-month — see
-// TeacherAssignment's windowFrom/windowUntil), and the entry's own
-// vigência — so a teacher is only credited with the classes that
-// genuinely fall within their own slice of the month, priced at each
-// entry's own class length (not a single averaged duration). Independent
-// of how many lessons actually got generated/given. Shared by
-// getTeacherPayrollForMonth's previstoContrato and
-// getTeacherPayrollDetail's per-student "Contratado" breakdown.
-function resolveContractedLoad(
-  student: { lessonSchedule: unknown },
-  referenceMonth: Date,
-  window: { from?: Date; until?: Date } = {},
-  // Optional — when given, an occurrence date this returns true for is
-  // skipped entirely (not credited here at all). Used to exclude a date
-  // someone else is definitively known to have covered — see
-  // buildRealizedTeacherByDate. Omitted wherever a pure, attendance-
-  // independent forecast is wanted instead (previstoContrato).
-  isCoveredByOtherTeacher?: (date: Date) => boolean
-): { count: number; hours: number } {
+// The average length of one class, from whichever weekly schedule entries
+// are in effect this month — e.g. Monday 1h + Wednesday 30min averages to
+// 45min/class. Multiplying lessonsPerMonth by this turns a flat class
+// count into hours (see resolveContractedSplit).
+function resolveAverageClassDuration(lessonSchedule: unknown, referenceMonth: Date): number {
   const monthStart = new Date(referenceMonth.getFullYear(), referenceMonth.getMonth(), 1);
   const monthEnd = new Date(referenceMonth.getFullYear(), referenceMonth.getMonth() + 1, 0);
-  const entries = parseLessonScheduleEntries(student.lessonSchedule);
+  const entries = parseLessonScheduleEntries(lessonSchedule).filter((e) => {
+    if (e.weekday === undefined || !e.start) return false;
+    const from = e.from ? new Date(e.from) : null;
+    const until = e.until ? new Date(e.until) : null;
+    if (from && from > monthEnd) return false;
+    if (until && until < monthStart) return false;
+    return true;
+  });
+  if (entries.length === 0) return 0;
+  const totalHours = entries.reduce((sum, e) => sum + classDurationMinutes(e) / 60, 0);
+  return totalHours / entries.length;
+}
 
-  let count = 0;
-  let hours = 0;
+// Distinct teachers who actually had this student at some point this
+// month, per teacherHistory, earliest-first — consecutive entries for the
+// SAME teacher (e.g. just a rate change) collapse into one segment, since
+// that's not a real handoff. A student with no history at all (or none
+// covering this month) just resolves to their one current teacher, if
+// any — same "nothing to split" case as always.
+function monthTeacherSegmentsInOrder(
+  student: { teacherId: string | null; teacherHistory: unknown },
+  referenceMonth: Date
+): string[] {
+  const monthStart = new Date(referenceMonth.getFullYear(), referenceMonth.getMonth(), 1);
+  const monthEnd = new Date(referenceMonth.getFullYear(), referenceMonth.getMonth() + 1, 0);
+  const entries = parseTeacherHistory(student.teacherHistory).filter((e) => {
+    const from = e.from ? new Date(e.from) : null;
+    const until = e.until ? new Date(e.until) : null;
+    if (from && from > monthEnd) return false;
+    if (until && until < monthStart) return false;
+    return true;
+  });
+  if (entries.length === 0) return student.teacherId ? [student.teacherId] : [];
+  const earliestByTeacher = new Map<string, number>();
   for (const e of entries) {
-    if (e.weekday === undefined || !e.start) continue;
-    const entryFrom = e.from ? new Date(e.from) : null;
-    const entryUntil = e.until ? new Date(e.until) : null;
-    const rangeStart = maxDate(monthStart, window.from, entryFrom);
-    const rangeEnd = minDate(monthEnd, window.until, entryUntil);
-    if (rangeStart > rangeEnd) continue;
-    for (const date of weekdayOccurrenceDates(rangeStart, rangeEnd, e.weekday)) {
-      if (isCoveredByOtherTeacher?.(date)) continue;
-      count += 1;
-      hours += classDurationMinutes(e) / 60;
-    }
+    const fromMs = e.from ? new Date(e.from).getTime() : -Infinity;
+    const existing = earliestByTeacher.get(e.id);
+    if (existing === undefined || fromMs < existing) earliestByTeacher.set(e.id, fromMs);
   }
-  return { count, hours };
+  return [...earliestByTeacher.entries()].sort((a, b) => a[1] - b[1]).map(([id]) => id);
+}
+
+// Splits a student's flat lessonsPerMonth quota across whichever
+// teacher(s) actually had them this month, for a genuine mid-month
+// teacher change: every outgoing teacher (every segment but the current/
+// last one) keeps however many classes they actually gave this student
+// this month (realizedCountByTeacher), clamped so they can never take
+// more than what's left of the quota; the incoming/current teacher
+// absorbs whatever remains, floored at 0 — e.g. 8 contracted, outgoing
+// teacher gave 5, incoming gets 3 (never negative, and the extra class
+// beyond 8 the outgoing teacher happened to also give is simply not
+// double-credited to Contratado — it's still paid for via Atual). A
+// student nobody's switched teachers for this month just gets the whole
+// quota credited to their one teacher, same as if this split didn't
+// exist.
+function resolveContractedSplit(
+  student: {
+    teacherId: string | null;
+    teacherHistory: unknown;
+    lessonsPerMonth: unknown;
+    lessonsPerMonthHistory: unknown;
+  },
+  referenceMonth: Date,
+  realizedCountByTeacher: Map<string, number>
+): Map<string, number> {
+  const order = monthTeacherSegmentsInOrder(student, referenceMonth);
+  const result = new Map<string, number>();
+  let remaining = resolveLessonsPerMonth(student, referenceMonth);
+  order.forEach((segmentTeacherId, i) => {
+    if (i === order.length - 1) {
+      result.set(segmentTeacherId, Math.max(0, remaining));
+    } else {
+      const credited = Math.min(remaining, realizedCountByTeacher.get(segmentTeacherId) ?? 0);
+      result.set(segmentTeacherId, credited);
+      remaining -= credited;
+    }
+  });
+  return result;
 }
 
 // For a MONTHLY/PERCENTAGE assignment — which has no hourly rate of its
 // own, since it's priced as a flat monthly figure instead — what that
 // figure works out to per hour, so "Valor/hora" shows something
-// meaningful instead of R$ 0,00. Hours/month comes from the same real
-// weekly-schedule counting resolveContractedLoad does.
-function equivalentHourlyRate(
-  monthlyAmount: number,
-  lessonSchedule: unknown,
-  referenceMonth: Date,
-  window: { from?: Date; until?: Date } = {}
-): number {
-  const { hours } = resolveContractedLoad({ lessonSchedule }, referenceMonth, window);
+// meaningful instead of R$ 0,00. hours is whatever Contratado hours this
+// specific teacher was already credited (resolveContractedSplit's result
+// × average class duration), so this stays consistent with the figure
+// shown right next to it.
+function equivalentHourlyRate(monthlyAmount: number, hours: number): number {
   return hours > 0 ? monthlyAmount / hours : 0;
 }
 
@@ -441,10 +419,14 @@ const teacherAssignmentSelect = {
   teacherPayMode: true,
   teacherMonthlyAmount: true,
   teacherPercentage: true,
-  // Needed to resolve each student's contracted hours (real weekly
-  // schedule occurrences × class length) for previstoContrato below, and
-  // as one of the enrollment-floor signals in resolveTeacherAssignment.
+  // Needed to resolve each student's average class length for Contratado
+  // below, and as one of the enrollment-floor signals in
+  // resolveTeacherAssignment.
   lessonSchedule: true,
+  // The flat "Aulas contratadas por mês" figure Contratado is now derived
+  // from — see resolveLessonsPerMonth/resolveContractedSplit.
+  lessonsPerMonth: true,
+  lessonsPerMonthHistory: true,
 } as const;
 
 // A canceled lesson (CA/CP/CF) whose own reposição was booked into the SAME
@@ -565,9 +547,8 @@ export async function getTeacherPayrollForMonth(year: number, month: number) {
     }),
   ]);
 
-  const lessonsByTeacherStudent = groupLessonsByTeacherStudentStatus(
-    lessons.filter((l) => !isAbsorbedCancellation(l, monthStart, monthEnd))
-  );
+  const countedLessons = lessons.filter((l) => !isAbsorbedCancellation(l, monthStart, monthEnd));
+  const lessonsByTeacherStudent = groupLessonsByTeacherStudentStatus(countedLessons);
 
   const lessonStudentIds = [...new Set(lessons.map((l) => l.studentId))];
   const missingIds = lessonStudentIds.filter((id) => !assignedStudents.some((s) => s.id === id));
@@ -580,7 +561,27 @@ export async function getTeacherPayrollForMonth(year: number, month: number) {
   const students = [...assignedStudents, ...extraStudents];
   const studentById = new Map(students.map((s) => [s.id, s]));
   const chargeOwnAmounts = await getOwnChargeAmountsForMonth(students.map((s) => s.id), monthStart);
-  const realizedTeacherByDate = buildRealizedTeacherByDate(lessons);
+
+  // Real realized-lesson counts per student/teacher this month — the
+  // basis resolveContractedSplit uses to split a student's flat
+  // lessonsPerMonth quota across whichever teacher(s) actually had them,
+  // when there was a genuine mid-month teacher change.
+  const realizedCountByTeacherByStudent = new Map<string, Map<string, number>>();
+  for (const l of countedLessons) {
+    if (!(REALIZED_STATUSES as readonly string[]).includes(l.status)) continue;
+    const studentMap = realizedCountByTeacherByStudent.get(l.studentId) ?? new Map<string, number>();
+    studentMap.set(l.teacherId, (studentMap.get(l.teacherId) ?? 0) + 1);
+    realizedCountByTeacherByStudent.set(l.studentId, studentMap);
+  }
+  const contratadoSplitByStudent = new Map(
+    students.map((s) => [
+      s.id,
+      resolveContractedSplit(s, monthStart, realizedCountByTeacherByStudent.get(s.id) ?? new Map()),
+    ])
+  );
+  const avgDurationByStudent = new Map(
+    students.map((s) => [s.id, resolveAverageClassDuration(s.lessonSchedule, monthStart)])
+  );
 
   const rows = teachers.map((t) => {
     const fallbackHourlyRate = resolveHistoricalAmount(t.hourlyRate, t.hourlyRateHistory, monthStart);
@@ -618,24 +619,16 @@ export async function getTeacherPayrollForMonth(year: number, month: number) {
         if (assignment.mode === "MONTHLY") contratadoFerias += assignment.monthlyAmount;
         flatHandled.add(student.id);
       } else {
-        const assignmentWindow = { from: assignment.windowFrom, until: assignment.windowUntil };
-        // previstoContrato stays the pure, attendance-independent forecast
-        // it's always been — every contracted occurrence counts regardless
-        // of who ends up teaching it. contratadoFerias instead skips any
-        // occurrence someone else is definitively known to have covered
-        // (a real, realized lesson that date under a different teacher) —
-        // that date's credit flows to the covering teacher's own férias
-        // instead (see the lesson-driven loop below), so the same class
-        // doesn't provision férias twice.
-        previstoContrato +=
-          resolveContractedLoad(student, monthStart, assignmentWindow).hours * assignment.rate;
-        contratadoFerias +=
-          resolveContractedLoad(
-            student,
-            monthStart,
-            assignmentWindow,
-            coveredBySomeoneElse(realizedTeacherByDate, student.id, t.id)
-          ).hours * assignment.rate;
+        // HOURLY only here (MONTHLY/PERCENTAGE are both flat, handled
+        // above) — previstoContrato is this teacher's own share of the
+        // student's Contratado quota (resolveContractedSplit) × average
+        // class duration × rate. contratadoFerias no longer accrues here
+        // at all — it now comes purely from Realizado, in the
+        // lesson-driven loop below, so a class that never actually
+        // happened never provisions férias for it.
+        const myAulas = contratadoSplitByStudent.get(student.id)?.get(t.id) ?? 0;
+        const avgDuration = avgDurationByStudent.get(student.id) ?? 0;
+        previstoContrato += myAulas * avgDuration * assignment.rate;
       }
     }
 
@@ -655,16 +648,12 @@ export async function getTeacherPayrollForMonth(year: number, month: number) {
       previsto += pay;
       if ((REALIZED_STATUSES as readonly string[]).includes(g.status)) {
         realizado += pay;
-        // A class this teacher actually gave for a student they have no
-        // cadastro claim to at all (!assignment.assigned — a one-off
-        // substitute covering for whoever the contract actually names) —
-        // the Contratado loop above only ever credits the cadastro-named
-        // teacher, which would otherwise leave a substitute's real covered
-        // hours completely uncounted toward their own férias. Only for a
-        // genuine substitution: a teacher's OWN cadastro-assigned students
-        // are already fully counted above, so adding this too would
-        // double-count the exact same hours for them.
-        if (!assignment.assigned) contratadoFerias += pay;
+        // Férias now accrues straight from what was actually taught — any
+        // realized HOURLY class this teacher gave provisions férias for
+        // it, cadastro-assigned or a one-off substitute alike. Each real
+        // lesson has exactly one teacherId, so this can never double-count
+        // the same class toward two teachers' férias.
+        contratadoFerias += pay;
       }
     }
     return {
@@ -909,13 +898,12 @@ export async function getTeacherCancellationBreakdown(year: number, month: numbe
     .sort((a, b) => teacherOrderIndex(a.teacherName) - teacherOrderIndex(b.teacherName));
 }
 
-// Férias provision — 8,3% (≈1/12) of each teacher's Contratado total
-// (real weekly-schedule occurrences × class length × rate for HOURLY, the
-// flat amount for MONTHLY — see contratadoFerias on
-// getTeacherPayrollForMonth), which
-// doesn't depend on whether classes were actually given, so there's no
-// separate previsto/realizado split here anymore: one figure per month,
-// the same regardless of attendance. PERCENTAGE-mode assignments are
+// Férias provision — 8,3% (≈1/12) of each teacher's Atual total for HOURLY
+// assignments (classes actually given this month, priced at rate — see
+// contratadoFerias on getTeacherPayrollForMonth) plus the flat amount in
+// full for MONTHLY (salaried regardless of attendance). HOURLY férias
+// grows with real attendance, not a forecast — a class that never
+// happened never provisions for it. PERCENTAGE-mode assignments are
 // excluded entirely (a cut of the student's charge isn't a salaried
 // assignment, so it doesn't accrue férias). "Mensal" is just the current
 // month's own provision; "Anual" sums a real getTeacherPayrollForMonth
@@ -1028,14 +1016,32 @@ export async function getTeacherPayrollDetail(teacherId: string, year: number, m
   const studentById = new Map(students.map((s) => [s.id, s]));
   const chargeOwnAmounts = await getOwnChargeAmountsForMonth(students.map((s) => s.id), monthStart);
   // Every REAL lesson these candidate students had this month, under ANY
-  // teacher — not just this one (unlike `lessons` above) — purely to know
-  // which dates someone else is definitively known to have covered. See
-  // coveredBySomeoneElse/buildRealizedTeacherByDate.
+  // teacher — not just this one (unlike `lessons` above) — so a mid-month
+  // teacher change's Contratado split (resolveContractedSplit) knows what
+  // the OUTGOING teacher actually taught, even when this page is for the
+  // incoming one.
   const allLessonsForStudents = await prisma.lesson.findMany({
     where: { studentId: { in: students.map((s) => s.id) }, scheduledAt: { gte: monthStart, lte: monthEnd } },
-    select: { studentId: true, teacherId: true, status: true, scheduledAt: true },
+    select: { studentId: true, teacherId: true, status: true },
   });
-  const realizedTeacherByDate = buildRealizedTeacherByDate(allLessonsForStudents);
+  const realizedCountByTeacherByStudent = new Map<string, Map<string, number>>();
+  for (const l of allLessonsForStudents) {
+    if (!(REALIZED_STATUSES as readonly string[]).includes(l.status)) continue;
+    const studentMap = realizedCountByTeacherByStudent.get(l.studentId) ?? new Map<string, number>();
+    studentMap.set(l.teacherId, (studentMap.get(l.teacherId) ?? 0) + 1);
+    realizedCountByTeacherByStudent.set(l.studentId, studentMap);
+  }
+  // This teacher's own share (aulas/horas) of each student's Contratado
+  // quota — see resolveContractedSplit. Computed once per student here
+  // instead of inline below, since both loops below need the same value.
+  const contractedForStudent = new Map(
+    students.map((s) => {
+      const split = resolveContractedSplit(s, monthStart, realizedCountByTeacherByStudent.get(s.id) ?? new Map());
+      const aulas = split.get(teacherId) ?? 0;
+      const avgDuration = resolveAverageClassDuration(s.lessonSchedule, monthStart);
+      return [s.id, { count: aulas, hours: aulas * avgDuration }];
+    })
+  );
 
   const payByStatus = new Map<string, number>();
   const byStudent = new Map<
@@ -1084,18 +1090,11 @@ export async function getTeacherPayrollDetail(teacherId: string, year: number, m
       chargeOwnAmounts.get(student.id) ?? 0
     );
     if (!assignment.assigned) continue;
-    const assignmentWindow = { from: assignment.windowFrom, until: assignment.windowUntil };
-    // Excludes any date a real, realized lesson shows someone else
-    // actually covered — see buildRealizedTeacherByDate. That credit
-    // (and the "Aulas"/"Horas" alongside it) flows to the covering
-    // teacher's own row instead, via the studentBreakdown loop below, so
-    // the same class isn't counted toward two teachers' férias at once.
-    const { count: contractedCount, hours: contractedHours } = resolveContractedLoad(
-      student,
-      monthStart,
-      assignmentWindow,
-      coveredBySomeoneElse(realizedTeacherByDate, student.id, teacherId)
-    );
+    // This teacher's own share of the student's Contratado quota — see
+    // resolveContractedSplit. A mid-month teacher change splits it; a
+    // student with just one teacher this month gets the whole thing.
+    const { count: contractedCount, hours: contractedHours } =
+      contractedForStudent.get(student.id) ?? { count: 0, hours: 0 };
     if (isFlatAssignment(assignment.mode)) {
       byStudent.set(student.id, {
         hours: 0,
@@ -1104,12 +1103,7 @@ export async function getTeacherPayrollDetail(teacherId: string, year: number, m
         count: 0,
         realizedCount: 0,
         realizedHours: 0,
-        rate: equivalentHourlyRate(
-          assignment.monthlyAmount,
-          student.lessonSchedule,
-          monthStart,
-          assignmentWindow
-        ),
+        rate: equivalentHourlyRate(assignment.monthlyAmount, contractedHours),
         mode: assignment.mode,
         percentage: assignment.percentage,
         contractedCount,
@@ -1147,7 +1141,6 @@ export async function getTeacherPayrollDetail(teacherId: string, year: number, m
       : { assigned: false, mode: "HOURLY" as const, rate: fallbackHourlyRate, monthlyAmount: 0, percentage: 0 };
     const hours = (g._sum.durationMin ?? 0) / 60;
     const isRealized = (REALIZED_STATUSES as readonly string[]).includes(g.status);
-    const assignmentWindow = { from: assignment.windowFrom, until: assignment.windowUntil };
 
     if (isFlatAssignment(assignment.mode)) {
       // Already counted as a flat fee above — only track hours/count here,
@@ -1158,12 +1151,7 @@ export async function getTeacherPayrollDetail(teacherId: string, year: number, m
       // student is guaranteed defined here — isFlatAssignment only ever
       // true above when the ternary at this block's top resolved a real
       // assignment, which requires a real student.
-      const contractedLoad = resolveContractedLoad(
-        student!,
-        monthStart,
-        assignmentWindow,
-        coveredBySomeoneElse(realizedTeacherByDate, student!.id, teacherId)
-      );
+      const contractedLoad = contractedForStudent.get(student!.id) ?? { count: 0, hours: 0 };
       const entry = byStudent.get(g.studentId) ?? {
         hours: 0,
         previsto: assignment.monthlyAmount,
@@ -1171,12 +1159,7 @@ export async function getTeacherPayrollDetail(teacherId: string, year: number, m
         count: 0,
         realizedCount: 0,
         realizedHours: 0,
-        rate: equivalentHourlyRate(
-          assignment.monthlyAmount,
-          student!.lessonSchedule,
-          monthStart,
-          assignmentWindow
-        ),
+        rate: equivalentHourlyRate(assignment.monthlyAmount, contractedLoad.hours),
         mode: assignment.mode,
         percentage: assignment.percentage,
         contractedCount: contractedLoad.count,
@@ -1196,24 +1179,14 @@ export async function getTeacherPayrollDetail(teacherId: string, year: number, m
 
     payByStatus.set(g.status, (payByStatus.get(g.status) ?? 0) + pay);
 
-    // The schedule-based Contratado (contractedCount/contractedHours,
-    // shown separately on this row) only ever counts when this teacher is
-    // actually the one assigned for the month (same gate
-    // getTeacherPayrollForMonth's contratadoFerias applies) — a real lesson
-    // taught this month doesn't by itself mean the student's contract
-    // "belongs" to this teacher. "contratado" (the R$ figure Férias is
-    // computed from) starts from that same schedule-based value, but below
-    // also picks up a real one-off substitute's actually-covered classes —
-    // see the isRealized block.
-    const contractedLoad =
-      student && assignment.assigned
-        ? resolveContractedLoad(
-            student,
-            monthStart,
-            assignmentWindow,
-            coveredBySomeoneElse(realizedTeacherByDate, student.id, teacherId)
-          )
-        : { count: 0, hours: 0 };
+    // This teacher's own share (see resolveContractedSplit) of the
+    // student's Contratado quota — 0/0 for a one-off substitute who has no
+    // real cadastro claim on this student at all, same as before. Férias
+    // no longer depends on this at all (it's realizado-based now — see
+    // getTeacherPayrollForMonth's contratadoFerias), so a substitute's
+    // coverage doesn't need to be folded into "contratado" here anymore;
+    // their realizado (below) already carries it correctly on its own.
+    const contractedLoad = contractedForStudent.get(g.studentId) ?? { count: 0, hours: 0 };
     const entry = byStudent.get(g.studentId) ?? {
       hours: 0,
       previsto: 0,
@@ -1222,8 +1195,8 @@ export async function getTeacherPayrollDetail(teacherId: string, year: number, m
       realizedCount: 0,
       realizedHours: 0,
       rate,
-      mode: "HOURLY" as const,
-      percentage: 0,
+      mode: assignment.mode,
+      percentage: assignment.percentage,
       contractedCount: contractedLoad.count,
       contractedHours: contractedLoad.hours,
       contratado: contractedLoad.hours * rate,
@@ -1239,23 +1212,6 @@ export async function getTeacherPayrollDetail(teacherId: string, year: number, m
       entry.realizado += pay;
       entry.realizedCount += g._count._all;
       entry.realizedHours += hours;
-      // A class this teacher actually gave for a student they have no
-      // cadastro claim to at all (!assignment.assigned — a one-off
-      // substitute) — on top of the pay they already get above, this now
-      // also feeds "contratado" (and so the Férias page, which is just
-      // contratado × 8,3%) and contractedCount/contractedHours, so a
-      // substitute's actually-covered hours count toward their own férias
-      // instead of only the cadastro-named teacher's, and the "Aulas"/
-      // "Horas" shown alongside it stay honest about where that money
-      // comes from instead of reading 0 classes next to a real R$ figure.
-      // A teacher's OWN cadastro-assigned students are already fully
-      // counted via contractedLoad above, so this never double-counts the
-      // same hours for them.
-      if (!assignment.assigned) {
-        entry.contratado += pay;
-        entry.contractedCount += g._count._all;
-        entry.contractedHours += hours;
-      }
     }
     byStudent.set(g.studentId, entry);
   }

@@ -17,8 +17,8 @@ import { parseMonthParam, monthParam } from "@/lib/month-param";
 import { formatCurrency } from "@/lib/labels";
 
 // Just what feeds this teacher's Férias total for one month — student,
-// how many classes they're contracted for, and the slice of Férias that
-// comes from them (contratado × 8,3%) — not the full previsto/atual/
+// how many classes were actually realized, and the slice of Férias that
+// comes from them (realizado × 8,3%) — not the full previsto/atual/
 // pagamento breakdown the main payroll detail page shows. PERCENTAGE-mode
 // students are left out entirely, since they never contribute to Férias
 // (see getTeacherPayrollForMonth's contratadoFerias).
@@ -38,7 +38,7 @@ export default async function AdminFeriasTeacherDetailPage({
 
   const students = detail.students
     .filter((s) => s.mode !== "PERCENTAGE")
-    .map((s) => ({ ...s, ferias: s.contratado * 0.083 }))
+    .map((s) => ({ ...s, ferias: s.realizado * 0.083 }))
     .sort((a, b) => b.ferias - a.ferias);
   const total = students.reduce((sum, s) => sum + s.ferias, 0);
 
@@ -53,7 +53,7 @@ export default async function AdminFeriasTeacherDetailPage({
 
       <PageHeader
         title={detail.teacherName}
-        description="Quanto cada aluno contribui para a provisão de férias deste mês — aulas contratadas × valor/hora, 8,3%. Assignments pagos por porcentagem não aparecem aqui."
+        description="Quanto cada aluno contribui para a provisão de férias deste mês — valor realizado (Atual) × 8,3%. Assignments pagos por porcentagem não aparecem aqui."
       />
 
       <div className="mb-4">
@@ -80,7 +80,7 @@ export default async function AdminFeriasTeacherDetailPage({
                     {s.studentName}
                   </Link>
                 </TableCell>
-                <TableCell>{s.contractedCount}</TableCell>
+                <TableCell>{s.realizedCount}</TableCell>
                 <TableCell>{formatCurrency(s.ferias)}</TableCell>
               </TableRow>
             ))}
