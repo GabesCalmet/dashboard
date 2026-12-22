@@ -118,12 +118,14 @@ export default async function AdminFinancialPage({
           value={formatCurrency(data.ytdGrossRevenue)}
           icon={Wallet}
           trend={{ value: String(year) }}
+          href={`/admin/financial/resumo-anual?month=${monthQuery}`}
         />
         <StatCard
           label="Gastos (ano)"
           value={formatCurrency(data.ytdExpenses)}
           icon={TrendingDown}
           trend={{ value: String(year) }}
+          href={`/admin/financial/resumo-anual?month=${monthQuery}`}
         />
         <StatCard
           label="Lucro (ano)"
@@ -131,6 +133,7 @@ export default async function AdminFinancialPage({
           icon={Landmark}
           accent
           trend={{ value: String(year) }}
+          href={`/admin/financial/resumo-anual?month=${monthQuery}`}
         />
       </div>
 
