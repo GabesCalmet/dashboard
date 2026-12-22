@@ -147,38 +147,14 @@ export default async function AdminFinancialGastosPage({
         </p>
       </div>
 
-      <h2 className="mb-3 text-sm font-semibold">Previsão de gastos</h2>
-      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        {boxes.map((c) => (
-          <StatCard
-            key={`previsto-${c.category}`}
-            label={c.label}
-            value={formatCurrency(c.previsto)}
-            icon={categoryIcon[c.category]}
-            href={c.href}
-          />
-        ))}
-      </div>
-
-      <h2 className="mb-3 text-sm font-semibold">Gastos reais</h2>
-      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        {boxes.map((c) => (
-          <StatCard
-            key={`realizado-${c.category}`}
-            label={c.label}
-            value={formatCurrency(c.realizado)}
-            icon={categoryIcon[c.category]}
-            href={c.href}
-            accent
-          />
-        ))}
-      </div>
-
-      {/* Férias is an annual bill, not a monthly one (unlike the boxes
-          above) — its own section, same split as Parceiros (Previsto/Atual
-          boxes + a place to register each actual payment), but scoped by
-          year instead of month. */}
-      <h2 className="mb-3 text-sm font-semibold">Férias (provisão anual)</h2>
+      {/* Annual bills live in their own section, above the monthly ones
+          below — they don't fall under "this month"'s umbrella at all, so
+          mixing them into Previsão de gastos/Gastos reais (both genuinely
+          monthly) would misrepresent them. Férias is the first entry here;
+          a future annual bill (e.g. a partner bonus) would get its own
+          label + Previsto/Atual boxes + payout section alongside it. */}
+      <h2 className="mb-3 text-sm font-semibold">Gastos anuais</h2>
+      <p className="mb-2 text-sm font-medium text-muted-foreground">Férias (provisão)</p>
       <div className="mb-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-6">
         <StatCard
           label="Previsto (ano)"
@@ -206,6 +182,33 @@ export default async function AdminFinancialGastosPage({
             notes: e.notes,
           }))}
         />
+      </div>
+
+      <h2 className="mb-3 text-sm font-semibold">Previsão de gastos</h2>
+      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        {boxes.map((c) => (
+          <StatCard
+            key={`previsto-${c.category}`}
+            label={c.label}
+            value={formatCurrency(c.previsto)}
+            icon={categoryIcon[c.category]}
+            href={c.href}
+          />
+        ))}
+      </div>
+
+      <h2 className="mb-3 text-sm font-semibold">Gastos reais</h2>
+      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        {boxes.map((c) => (
+          <StatCard
+            key={`realizado-${c.category}`}
+            label={c.label}
+            value={formatCurrency(c.realizado)}
+            icon={categoryIcon[c.category]}
+            href={c.href}
+            accent
+          />
+        ))}
       </div>
 
       <ExpensesTable
