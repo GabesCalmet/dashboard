@@ -11,7 +11,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { MonthNav } from "@/components/financial/month-nav";
+import { FeriasPayoutCell } from "@/components/financial/ferias-payout-cell";
 import { getTeacherFeriasForYear } from "@/server/queries/teachers";
+import { getFeriasPayoutEntriesByTeacher } from "@/server/queries/payouts";
 import { parseMonthParam, monthParam } from "@/lib/month-param";
 import { formatCurrency } from "@/lib/labels";
 
@@ -22,8 +24,14 @@ export default async function AdminFeriasPage({
 }) {
   const { month: monthParamValue } = await searchParams;
   const { year, month } = parseMonthParam(monthParamValue);
-  const { teachers, totals } = await getTeacherFeriasForYear(year, month);
+  const [{ teachers, totals }, payoutsByTeacher] = await Promise.all([
+    getTeacherFeriasForYear(year, month),
+    getFeriasPayoutEntriesByTeacher(year),
+  ]);
   const monthQuery = monthParam(year, month);
+  const totalPaid = [...payoutsByTeacher.values()]
+    .flat()
+    .reduce((sum, p) => sum + Number(p.amount), 0);
 
   return (
     <div>
@@ -52,6 +60,7 @@ export default async function AdminFeriasPage({
               <TableHead className="text-base font-bold text-secondary-foreground">Anual</TableHead>
               <TableHead className="text-base font-bold text-secondary-foreground">Dezembro</TableHead>
               <TableHead className="text-base font-bold text-secondary-foreground">Janeiro</TableHead>
+              <TableHead className="text-base font-bold text-secondary-foreground">Pago</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -69,11 +78,25 @@ export default async function AdminFeriasPage({
                 <TableCell>{formatCurrency(t.annualProvision)}</TableCell>
                 <TableCell>{formatCurrency(t.annualProvision * 0.5)}</TableCell>
                 <TableCell>{formatCurrency(t.annualProvision * 0.5)}</TableCell>
+                <TableCell>
+                  <FeriasPayoutCell
+                    teacherId={t.teacherId}
+                    year={year}
+                    previsto={t.annualProvision}
+                    entries={(payoutsByTeacher.get(t.teacherId) ?? []).map((p) => ({
+                      id: p.id,
+                      amount: Number(p.amount),
+                      paidAt: p.paidAt,
+                      bankAccount: p.bankAccount,
+                      notes: p.notes,
+                    }))}
+                  />
+                </TableCell>
               </TableRow>
             ))}
             {teachers.length === 0 && (
               <TableRow>
-                <TableCell colSpan={5} className="py-10 text-center text-muted-foreground">
+                <TableCell colSpan={6} className="py-10 text-center text-muted-foreground">
                   Nenhum professor ativo.
                 </TableCell>
               </TableRow>
@@ -94,6 +117,9 @@ export default async function AdminFeriasPage({
                 </TableCell>
                 <TableCell className="text-base font-bold text-secondary-foreground">
                   {formatCurrency(totals.annual * 0.5)}
+                </TableCell>
+                <TableCell className="text-base font-bold text-secondary-foreground">
+                  {formatCurrency(totalPaid)}
                 </TableCell>
               </TableRow>
             </TableFooter>

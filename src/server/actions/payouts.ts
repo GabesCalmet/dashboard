@@ -96,14 +96,18 @@ export async function addPartnerPayout(
   revalidatePayoutPaths();
 }
 
-// Same idea as addTeacherPayout/addPartnerPayout, for the school's annual
-// Férias bill — amount, date, and account are all typed in by hand, so it
-// can be paid in installments (or from more than one account) too. Scoped
-// by year alone (month is just metadata — see getPaidFeriasTotal). Only
-// the sum of these counts toward the Gastos page's Férias Atual box and
-// Lucro (ano); the accrual-based provision itself (Previsto here, and the
-// whole /admin/financial/ferias page) is untouched.
+// Same idea as addTeacherPayout, for one teacher's own share of the
+// school's annual Férias bill — amount, date, and account are all typed in
+// by hand, so it can be paid in installments (or from more than one
+// account) too. Scoped by year + teacher, not year + month (month is just
+// metadata — see getPaidFeriasTotal, which still sums every teacher's
+// entries together regardless of teacherId). Registered teacher by teacher
+// on /admin/financial/ferias, not on the Gastos page — its Acumulado/Pago
+// boxes (and Lucro (ano)) just read the sum of all of these; the
+// accrual-based provision itself (Acumulado here, and the per-teacher
+// Anual/Dezembro/Janeiro columns) is untouched.
 export async function addFeriasPayout(
+  teacherId: string,
   year: number,
   amount: number,
   paidAt: Date,
@@ -115,7 +119,16 @@ export async function addFeriasPayout(
   if (Number.isNaN(paidAt.getTime())) throw new Error("Informe uma data válida.");
 
   const payout = await prisma.payout.create({
-    data: { kind: "FERIAS", year, month: paidAt.getMonth(), amount, paidAt, bankAccount, notes: notes || null },
+    data: {
+      kind: "FERIAS",
+      teacherId,
+      year,
+      month: paidAt.getMonth(),
+      amount,
+      paidAt,
+      bankAccount,
+      notes: notes || null,
+    },
   });
 
   await recordAudit({
@@ -123,10 +136,20 @@ export async function addFeriasPayout(
     entityId: payout.id,
     action: "CREATE",
     actor,
-    changes: { kind: "FERIAS", year, amount, paidAt: paidAt.toISOString(), bankAccount, notes: notes || null },
+    changes: {
+      kind: "FERIAS",
+      teacherId,
+      year,
+      amount,
+      paidAt: paidAt.toISOString(),
+      bankAccount,
+      notes: notes || null,
+    },
   });
 
-  revalidatePayoutPaths();
+  revalidatePayoutPaths(teacherId);
+  revalidatePath("/admin/financial/ferias");
+  revalidatePath(`/admin/financial/ferias/${teacherId}`);
 }
 
 // Edits one already-recorded payment (teacher or partner) in place — the

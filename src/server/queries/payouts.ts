@@ -91,14 +91,23 @@ export async function getPaidFeriasTotal(year: number, through: Date) {
   return Number(agg._sum.amount ?? 0);
 }
 
-// Every Férias payment entry recorded for a year, oldest first — for the
-// Gastos page's Férias box, where each can be edited or removed. Not
-// capped by `through` (unlike getPaidFeriasTotal) — the full list for the
-// year, same as the Parceiros/teacher entry lists show everything on
-// record rather than only what counts toward a specific point in time.
-export async function getFeriasPayoutEntries(year: number) {
-  return prisma.payout.findMany({
+// Every teacher's individual Férias payment entries for a year, keyed by
+// teacherId — same "each payment shows as its own chip, not just a lump
+// sum" idea as getTeacherPayoutEntriesByTeacher, for the /admin/financial/
+// ferias overview table's own Pago column. Not capped by a point in time
+// (unlike getPaidFeriasTotal) — the full list for the year, same as every
+// other entry list shows everything on record.
+export async function getFeriasPayoutEntriesByTeacher(year: number) {
+  const payouts = await prisma.payout.findMany({
     where: { kind: "FERIAS", year },
     orderBy: { paidAt: "asc" },
   });
+  const byTeacher = new Map<string, typeof payouts>();
+  for (const p of payouts) {
+    if (!p.teacherId) continue;
+    const list = byTeacher.get(p.teacherId) ?? [];
+    list.push(p);
+    byTeacher.set(p.teacherId, list);
+  }
+  return byTeacher;
 }
