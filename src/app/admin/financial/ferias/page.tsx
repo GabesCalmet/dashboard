@@ -10,11 +10,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { MonthNav } from "@/components/financial/month-nav";
+import { YearNav } from "@/components/financial/year-nav";
 import { FeriasPayoutCell } from "@/components/financial/ferias-payout-cell";
 import { getTeacherFeriasForYear } from "@/server/queries/teachers";
 import { getFeriasPayoutEntriesByTeacher } from "@/server/queries/payouts";
 import { parseMonthParam, monthParam } from "@/lib/month-param";
+import { brazilToday } from "@/lib/timezone";
 import { formatCurrency } from "@/lib/labels";
 
 export default async function AdminFeriasPage({
@@ -23,12 +24,28 @@ export default async function AdminFeriasPage({
   searchParams: Promise<{ month?: string }>;
 }) {
   const { month: monthParamValue } = await searchParams;
-  const { year, month } = parseMonthParam(monthParamValue);
+  // This page is year-scoped, not month-scoped (see YearNav) — but every
+  // link into it still passes ?month= for backward compatibility, so the
+  // month itself is parsed and then thrown away; only the year survives.
+  const { year } = parseMonthParam(monthParamValue);
   const [{ teachers, totals }, payoutsByTeacher] = await Promise.all([
-    getTeacherFeriasForYear(year, month),
+    // Always the full calendar year (through December), not "through
+    // whatever month was in the URL" — a month that hasn't happened yet
+    // simply contributes nothing (see getTeacherFeriasForYear), so this
+    // gives the true year total for a finished year and the same
+    // accrued-so-far figure as before for the current, still-in-progress
+    // one.
+    getTeacherFeriasForYear(year, 11),
     getFeriasPayoutEntriesByTeacher(year),
   ]);
-  const monthQuery = monthParam(year, month);
+  // The per-teacher breakdown page is genuinely monthly (which students'
+  // classes fed that month's provision) — linking into it from this
+  // year-level table defaults to the current month for the current year,
+  // or December for a past one, rather than carrying a month that no
+  // longer has a home here.
+  const now = brazilToday();
+  const linkMonth = year === now.getFullYear() ? now.getMonth() : 11;
+  const monthQuery = monthParam(year, linkMonth);
   const totalPaid = [...payoutsByTeacher.values()]
     .flat()
     .reduce((sum, p) => sum + Number(p.amount), 0);
@@ -44,11 +61,11 @@ export default async function AdminFeriasPage({
 
       <PageHeader
         title="Férias (provisão)"
-        description="8,3% do que cada professor acumula, mês a mês — para horista, sobre o valor realizado (aulas de fato dadas); para mensal fixo, sobre o valor mensal (independente de aula dada ou não). Assignments pagos por porcentagem não entram nessa conta. Dezembro e Janeiro mostram a provisão anual dividida em duas parcelas iguais (50% cada)."
+        description="8,3% do que cada professor acumula ao longo do ano — para horista, sobre o valor realizado (aulas de fato dadas); para mensal fixo, sobre o valor mensal (independente de aula dada ou não). Assignments pagos por porcentagem não entram nessa conta. Dezembro e Janeiro mostram a provisão anual dividida em duas parcelas iguais (50% cada)."
       />
 
       <div className="mb-4">
-        <MonthNav basePath="/admin/financial/ferias" year={year} month={month} />
+        <YearNav basePath="/admin/financial/ferias" year={year} />
       </div>
 
       <div className="overflow-hidden rounded-xl border">
@@ -56,7 +73,6 @@ export default async function AdminFeriasPage({
           <TableHeader className="bg-secondary">
             <TableRow className="hover:bg-secondary">
               <TableHead className="text-base font-bold text-secondary-foreground">Professor</TableHead>
-              <TableHead className="text-base font-bold text-secondary-foreground">Mensal</TableHead>
               <TableHead className="text-base font-bold text-secondary-foreground">Anual</TableHead>
               <TableHead className="text-base font-bold text-secondary-foreground">Dezembro</TableHead>
               <TableHead className="text-base font-bold text-secondary-foreground">Janeiro</TableHead>
@@ -74,7 +90,6 @@ export default async function AdminFeriasPage({
                     {t.teacherName}
                   </Link>
                 </TableCell>
-                <TableCell>{formatCurrency(t.monthlyProvision)}</TableCell>
                 <TableCell>{formatCurrency(t.annualProvision)}</TableCell>
                 <TableCell>{formatCurrency(t.annualProvision * 0.5)}</TableCell>
                 <TableCell>{formatCurrency(t.annualProvision * 0.5)}</TableCell>
@@ -96,7 +111,7 @@ export default async function AdminFeriasPage({
             ))}
             {teachers.length === 0 && (
               <TableRow>
-                <TableCell colSpan={6} className="py-10 text-center text-muted-foreground">
+                <TableCell colSpan={5} className="py-10 text-center text-muted-foreground">
                   Nenhum professor ativo.
                 </TableCell>
               </TableRow>
@@ -106,9 +121,6 @@ export default async function AdminFeriasPage({
             <TableFooter className="bg-secondary">
               <TableRow className="hover:bg-secondary">
                 <TableCell className="text-base font-bold text-secondary-foreground">Total</TableCell>
-                <TableCell className="text-base font-bold text-secondary-foreground">
-                  {formatCurrency(totals.monthly)}
-                </TableCell>
                 <TableCell className="text-base font-bold text-secondary-foreground">
                   {formatCurrency(totals.annual)}
                 </TableCell>
