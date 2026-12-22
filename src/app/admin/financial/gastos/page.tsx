@@ -179,7 +179,7 @@ export default async function AdminFinancialGastosPage({
           boxes + a place to register each actual payment), but scoped by
           year instead of month. */}
       <h2 className="mb-3 text-sm font-semibold">Férias (provisão anual)</h2>
-      <div className="mb-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="mb-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-6">
         <StatCard
           label="Previsto (ano)"
           value={formatCurrency(ferias.totals.annual)}
