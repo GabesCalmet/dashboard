@@ -420,9 +420,11 @@ export async function getBankBalances(asOf?: Date) {
       label:
         p.kind === "TEACHER"
           ? `Professor: ${p.teacher?.user.name ?? "—"}`
-          : p.kind === "PARTNER_JOE"
-            ? "Parceiro: Joe"
-            : "Parceiro: Gabriel",
+          : p.kind === "FERIAS"
+            ? `Férias: ${p.teacher?.user.name ?? "—"}`
+            : p.kind === "PARTNER_JOE"
+              ? "Parceiro: Joe"
+              : "Parceiro: Gabriel",
       amount,
       date: p.paidAt.toISOString(),
     });
