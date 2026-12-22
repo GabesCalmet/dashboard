@@ -16,21 +16,23 @@ function todayInputValue() {
   return toBrazilDateString(new Date());
 }
 
-// The "Pago" cell on the Férias overview table — same shape as
-// TeacherPayoutCell's Realizado cell on Pagamento de professores (each
-// payment is its own editable chip, a "+" to log another, a Total that
-// sums them), just scoped by year instead of year+month, since this
-// teacher's Férias is paid once (or a couple of installments) a year, not
-// every month. `previsto` is this teacher's own Anual figure, so a new
-// payment defaults to whatever's still owed against it.
+// A "Pago" cell on the Férias overview table — one per installment
+// (Dezembro/Janeiro), same shape as TeacherPayoutCell's Realizado cell on
+// Pagamento de professores (each payment is its own editable chip, a "+"
+// to log another, a Total that sums them), just scoped by year +
+// installment instead of year+month. `previsto` is this teacher's own
+// half (50%) of their Anual figure for this installment, so a new payment
+// defaults to whatever's still owed against it.
 export function FeriasPayoutCell({
   teacherId,
   year,
+  installmentMonth,
   previsto,
   entries,
 }: {
   teacherId: string;
   year: number;
+  installmentMonth: number;
   previsto: number;
   entries: PayoutEntryData[];
 }) {
@@ -48,7 +50,7 @@ export function FeriasPayoutCell({
     const paidAt = new Date(date);
     startTransition(async () => {
       try {
-        await addFeriasPayout(teacherId, year, value, paidAt, bankAccount, notes);
+        await addFeriasPayout(teacherId, year, installmentMonth, value, paidAt, bankAccount, notes);
         toast.success("Pagamento registrado.");
         setOpen(false);
       } catch (err) {
@@ -88,7 +90,7 @@ export function FeriasPayoutCell({
           <PopoverContent className="w-64">
             <div className="space-y-3">
               <PayoutAddFields
-                idPrefix={`ferias-payout-${teacherId}`}
+                idPrefix={`ferias-payout-${teacherId}-${installmentMonth}`}
                 amount={amount}
                 onAmountChange={setAmount}
                 date={date}

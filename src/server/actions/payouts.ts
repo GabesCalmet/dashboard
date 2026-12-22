@@ -96,19 +96,23 @@ export async function addPartnerPayout(
   revalidatePayoutPaths();
 }
 
-// Same idea as addTeacherPayout, for one teacher's own share of the
-// school's annual Férias bill — amount, date, and account are all typed in
-// by hand, so it can be paid in installments (or from more than one
-// account) too. Scoped by year + teacher, not year + month (month is just
-// metadata — see getPaidFeriasTotal, which still sums every teacher's
-// entries together regardless of teacherId). Registered teacher by teacher
-// on /admin/financial/ferias, not on the Gastos page — its Acumulado/Pago
-// boxes (and Lucro (ano)) just read the sum of all of these; the
-// accrual-based provision itself (Acumulado here, and the per-teacher
-// Anual/Dezembro/Janeiro columns) is untouched.
+// Same idea as addTeacherPayout, for one teacher's own share of one of the
+// two Férias installments (Dezembro or Janeiro) — amount, date, and
+// account are all typed in by hand, so an installment can be paid across
+// more than one entry (or account) too. Scoped by year + teacher +
+// installment: unlike TEACHER/PARTNER payouts, `month` here isn't the
+// calendar month the payment actually happened in — it's which
+// installment it counts toward (11 for Dezembro, 0 for Janeiro), fixed at
+// creation and never touched by editing a payment's own date. Registered
+// teacher by teacher on /admin/financial/ferias, not on the Gastos page —
+// its Acumulado/Pago boxes (and Lucro (ano)) just read the sum of all of
+// these regardless of installment; the accrual-based provision itself
+// (Acumulado here, and the per-teacher Anual/Dezembro/Janeiro columns) is
+// untouched.
 export async function addFeriasPayout(
   teacherId: string,
   year: number,
+  installmentMonth: number,
   amount: number,
   paidAt: Date,
   bankAccount: BankAccount,
@@ -123,7 +127,7 @@ export async function addFeriasPayout(
       kind: "FERIAS",
       teacherId,
       year,
-      month: paidAt.getMonth(),
+      month: installmentMonth,
       amount,
       paidAt,
       bankAccount,
@@ -140,6 +144,7 @@ export async function addFeriasPayout(
       kind: "FERIAS",
       teacherId,
       year,
+      installmentMonth,
       amount,
       paidAt: paidAt.toISOString(),
       bankAccount,

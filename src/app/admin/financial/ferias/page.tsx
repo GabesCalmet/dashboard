@@ -46,8 +46,12 @@ export default async function AdminFeriasPage({
   const now = brazilToday();
   const linkMonth = year === now.getFullYear() ? now.getMonth() : 11;
   const monthQuery = monthParam(year, linkMonth);
-  const totalPaid = [...payoutsByTeacher.values()]
-    .flat()
+  const allPayouts = [...payoutsByTeacher.values()].flat();
+  const totalPaidDezembro = allPayouts
+    .filter((p) => p.month === 11)
+    .reduce((sum, p) => sum + Number(p.amount), 0);
+  const totalPaidJaneiro = allPayouts
+    .filter((p) => p.month === 0)
     .reduce((sum, p) => sum + Number(p.amount), 0);
 
   return (
@@ -75,43 +79,59 @@ export default async function AdminFeriasPage({
               <TableHead className="text-base font-bold text-secondary-foreground">Professor</TableHead>
               <TableHead className="text-base font-bold text-secondary-foreground">Anual</TableHead>
               <TableHead className="text-base font-bold text-secondary-foreground">Dezembro</TableHead>
+              <TableHead className="text-base font-bold text-secondary-foreground">Pago</TableHead>
               <TableHead className="text-base font-bold text-secondary-foreground">Janeiro</TableHead>
               <TableHead className="text-base font-bold text-secondary-foreground">Pago</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {teachers.map((t) => (
-              <TableRow key={t.teacherId}>
-                <TableCell className="p-0">
-                  <Link
-                    href={`/admin/financial/ferias/${t.teacherId}?month=${monthQuery}`}
-                    className="block px-3 py-2.5 hover:underline"
-                  >
-                    {t.teacherName}
-                  </Link>
-                </TableCell>
-                <TableCell>{formatCurrency(t.annualProvision)}</TableCell>
-                <TableCell>{formatCurrency(t.annualProvision * 0.5)}</TableCell>
-                <TableCell>{formatCurrency(t.annualProvision * 0.5)}</TableCell>
-                <TableCell>
-                  <FeriasPayoutCell
-                    teacherId={t.teacherId}
-                    year={year}
-                    previsto={t.annualProvision}
-                    entries={(payoutsByTeacher.get(t.teacherId) ?? []).map((p) => ({
-                      id: p.id,
-                      amount: Number(p.amount),
-                      paidAt: p.paidAt,
-                      bankAccount: p.bankAccount,
-                      notes: p.notes,
-                    }))}
-                  />
-                </TableCell>
-              </TableRow>
-            ))}
+            {teachers.map((t) => {
+              const entries = payoutsByTeacher.get(t.teacherId) ?? [];
+              const toEntryData = (p: (typeof entries)[number]) => ({
+                id: p.id,
+                amount: Number(p.amount),
+                paidAt: p.paidAt,
+                bankAccount: p.bankAccount,
+                notes: p.notes,
+              });
+              const installment = t.annualProvision * 0.5;
+              return (
+                <TableRow key={t.teacherId}>
+                  <TableCell className="p-0">
+                    <Link
+                      href={`/admin/financial/ferias/${t.teacherId}?month=${monthQuery}`}
+                      className="block px-3 py-2.5 hover:underline"
+                    >
+                      {t.teacherName}
+                    </Link>
+                  </TableCell>
+                  <TableCell>{formatCurrency(t.annualProvision)}</TableCell>
+                  <TableCell>{formatCurrency(installment)}</TableCell>
+                  <TableCell>
+                    <FeriasPayoutCell
+                      teacherId={t.teacherId}
+                      year={year}
+                      installmentMonth={11}
+                      previsto={installment}
+                      entries={entries.filter((p) => p.month === 11).map(toEntryData)}
+                    />
+                  </TableCell>
+                  <TableCell>{formatCurrency(installment)}</TableCell>
+                  <TableCell>
+                    <FeriasPayoutCell
+                      teacherId={t.teacherId}
+                      year={year}
+                      installmentMonth={0}
+                      previsto={installment}
+                      entries={entries.filter((p) => p.month === 0).map(toEntryData)}
+                    />
+                  </TableCell>
+                </TableRow>
+              );
+            })}
             {teachers.length === 0 && (
               <TableRow>
-                <TableCell colSpan={5} className="py-10 text-center text-muted-foreground">
+                <TableCell colSpan={6} className="py-10 text-center text-muted-foreground">
                   Nenhum professor ativo.
                 </TableCell>
               </TableRow>
@@ -128,10 +148,13 @@ export default async function AdminFeriasPage({
                   {formatCurrency(totals.annual * 0.5)}
                 </TableCell>
                 <TableCell className="text-base font-bold text-secondary-foreground">
+                  {formatCurrency(totalPaidDezembro)}
+                </TableCell>
+                <TableCell className="text-base font-bold text-secondary-foreground">
                   {formatCurrency(totals.annual * 0.5)}
                 </TableCell>
                 <TableCell className="text-base font-bold text-secondary-foreground">
-                  {formatCurrency(totalPaid)}
+                  {formatCurrency(totalPaidJaneiro)}
                 </TableCell>
               </TableRow>
             </TableFooter>
