@@ -91,6 +91,7 @@ export function BankAccountCard({
   spent,
   receivedItems,
   spentItems,
+  through,
 }: {
   label: string;
   balance: number;
@@ -98,22 +99,44 @@ export function BankAccountCard({
   spent: number;
   receivedItems: BankLedgerItem[];
   spentItems: BankLedgerItem[];
+  // The same "as of" month the page itself is viewing (see getBankBalances)
+  // — the newest month this dialog can ever browse to, even when nothing
+  // happened in it yet.
+  through: Date;
 }) {
   const [open, setOpen] = useState(false);
   const [monthIndex, setMonthIndex] = useState(0);
 
   const receivedByMonth = useMemo(() => groupByMonth(receivedItems), [receivedItems]);
   const spentByMonth = useMemo(() => groupByMonth(spentItems), [spentItems]);
-  // Union of every month either list has an entry in, newest first —
-  // either list can have a month the other doesn't.
+  // Every calendar month from the earliest entry either list has through
+  // `through`, newest first — not just the months that happen to have a
+  // transaction. Without this, a recent month with zero activity simply
+  // has no entry to browse to at all, and the "next month" arrow looks
+  // exhausted at whatever the last real transaction was instead of
+  // stopping at a visible, honest "0" for the current month.
   const months = useMemo(() => {
-    const byKey = new Map<string, string>();
-    for (const g of receivedByMonth) byKey.set(g.key, g.label);
-    for (const g of spentByMonth) byKey.set(g.key, g.label);
-    return Array.from(byKey.entries())
-      .map(([key, label]) => ({ key, label }))
-      .sort((a, b) => (a.key < b.key ? 1 : -1));
-  }, [receivedByMonth, spentByMonth]);
+    const keys = new Set<string>();
+    for (const g of receivedByMonth) keys.add(g.key);
+    for (const g of spentByMonth) keys.add(g.key);
+    if (keys.size === 0) return [];
+
+    const earliestKey = [...keys].sort()[0];
+    const [earliestYear, earliestMonth] = earliestKey.split("-").map(Number);
+
+    const result: { key: string; label: string }[] = [];
+    let y = through.getUTCFullYear();
+    let m = through.getUTCMonth();
+    while (y > earliestYear || (y === earliestYear && m >= earliestMonth)) {
+      result.push({ key: `${y}-${m}`, label: formatCalendarMonthYear(new Date(Date.UTC(y, m, 1))) });
+      m -= 1;
+      if (m < 0) {
+        m = 11;
+        y -= 1;
+      }
+    }
+    return result;
+  }, [receivedByMonth, spentByMonth, through]);
 
   const current = months[monthIndex];
   const receivedGroup = current ? receivedByMonth.find((g) => g.key === current.key) : undefined;

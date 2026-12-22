@@ -267,6 +267,7 @@ export default async function AdminFinancialPage({
                 spent={b.spent}
                 receivedItems={b.receivedItems}
                 spentItems={b.spentItems}
+                through={new Date(year, month, 1)}
               />
             ))}
           </div>
