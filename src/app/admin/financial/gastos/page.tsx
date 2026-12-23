@@ -161,55 +161,63 @@ export default async function AdminFinancialGastosPage({
         actions={<ExpenseFormDialog defaultDate={defaultDate} />}
       />
 
+      {/* Annual bills live above the month-nav, not under it — they don't
+          fall under "this month"'s umbrella at all, so sitting below the
+          month switcher (and mixed into Previsão de gastos/Gastos reais,
+          both genuinely monthly) would misrepresent them. Férias and
+          Bônus de parceiros sit side by side here since neither depends
+          on the other. Férias's two boxes just link through to
+          /admin/financial/ferias — that's where a payment actually gets
+          registered, teacher by teacher. Bônus de parceiros has no
+          provision to link out to — there's only ever two partners, so
+          its own registration lives right in each box. */}
+      <h2 className="mb-3 text-sm font-semibold">Gastos anuais</h2>
+      <div className="mb-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div>
+          <p className="mb-2 text-sm font-medium text-muted-foreground">Férias (provisão)</p>
+          <div className="grid grid-cols-2 gap-4">
+            <StatCard
+              label="Acumulado"
+              value={formatCurrency(ferias.totals.annual)}
+              icon={PiggyBank}
+              href={`/admin/financial/ferias?month=${monthParam(year, month)}`}
+            />
+            <StatCard
+              label="Pago"
+              value={formatCurrency(feriasPaid)}
+              icon={PiggyBank}
+              href={`/admin/financial/ferias?month=${monthParam(year, month)}`}
+              accent
+            />
+          </div>
+        </div>
+
+        <div>
+          <p className="mb-2 text-sm font-medium text-muted-foreground">Bônus de parceiros</p>
+          <div className="grid grid-cols-2 gap-4">
+            <PartnerBonusCard
+              label="Bônus Joe"
+              kind="PARTNER_BONUS_JOE"
+              year={year}
+              defaultBankAccount="JOE"
+              entries={joeBonusVisible}
+            />
+            <PartnerBonusCard
+              label="Bônus Gabriel"
+              kind="PARTNER_BONUS_GABRIEL"
+              year={year}
+              defaultBankAccount="GABES"
+              entries={gabrielBonusVisible}
+            />
+          </div>
+        </div>
+      </div>
+
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <MonthNav basePath="/admin/financial/gastos" year={year} month={month} />
         <p className="text-sm text-muted-foreground">
           Total do mês: <span className="font-semibold text-foreground">{formatCurrency(total)}</span>
         </p>
-      </div>
-
-      {/* Annual bills live in their own section, above the monthly ones
-          below — they don't fall under "this month"'s umbrella at all, so
-          mixing them into Previsão de gastos/Gastos reais (both genuinely
-          monthly) would misrepresent them. Férias's two boxes just link
-          through to /admin/financial/ferias — that's where a payment
-          actually gets registered, teacher by teacher. Bônus de parceiros
-          has no provision to link out to — there's only ever two
-          partners, so its own registration lives right in each box. */}
-      <h2 className="mb-3 text-sm font-semibold">Gastos anuais</h2>
-      <p className="mb-2 text-sm font-medium text-muted-foreground">Férias (provisão)</p>
-      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-6">
-        <StatCard
-          label="Acumulado"
-          value={formatCurrency(ferias.totals.annual)}
-          icon={PiggyBank}
-          href={`/admin/financial/ferias?month=${monthParam(year, month)}`}
-        />
-        <StatCard
-          label="Pago"
-          value={formatCurrency(feriasPaid)}
-          icon={PiggyBank}
-          href={`/admin/financial/ferias?month=${monthParam(year, month)}`}
-          accent
-        />
-      </div>
-
-      <p className="mb-2 text-sm font-medium text-muted-foreground">Bônus de parceiros</p>
-      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-6">
-        <PartnerBonusCard
-          label="Bônus Joe"
-          kind="PARTNER_BONUS_JOE"
-          year={year}
-          defaultBankAccount="JOE"
-          entries={joeBonusVisible}
-        />
-        <PartnerBonusCard
-          label="Bônus Gabriel"
-          kind="PARTNER_BONUS_GABRIEL"
-          year={year}
-          defaultBankAccount="GABES"
-          entries={gabrielBonusVisible}
-        />
       </div>
 
       <h2 className="mb-3 text-sm font-semibold">Previsão de gastos</h2>
