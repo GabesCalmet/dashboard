@@ -111,3 +111,34 @@ export async function getFeriasPayoutEntriesByTeacher(year: number) {
   }
   return byTeacher;
 }
+
+// Sum of one partner's own annual bonus payouts for a year, up through a
+// given point in time — same "annual bill, scoped by year alone" shape as
+// getPaidFeriasTotal, for the Gastos page's own Bônus boxes/Lucro (ano).
+// Unlike Férias (and the partner split itself), there's no forecast/
+// accrual behind this at all — just whatever's actually been logged.
+export async function getPaidPartnerBonusTotal(
+  kind: "PARTNER_BONUS_JOE" | "PARTNER_BONUS_GABRIEL",
+  year: number,
+  through: Date
+) {
+  const agg = await prisma.payout.aggregate({
+    where: { kind, year, paidAt: { lte: through } },
+    _sum: { amount: true },
+  });
+  return Number(agg._sum.amount ?? 0);
+}
+
+// Every individual bonus payment entry recorded for one partner's year,
+// oldest first — for the Gastos page's own Bônus box, where each can be
+// edited or removed. Not capped by a point in time (unlike
+// getPaidPartnerBonusTotal) — the full list for the year.
+export async function getPartnerBonusPayoutEntries(
+  kind: "PARTNER_BONUS_JOE" | "PARTNER_BONUS_GABRIEL",
+  year: number
+) {
+  return prisma.payout.findMany({
+    where: { kind, year },
+    orderBy: { paidAt: "asc" },
+  });
+}

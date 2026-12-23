@@ -11,7 +11,12 @@ import {
   type StudentChargeLike,
 } from "@/server/student-charges";
 import { getTeacherPayrollForMonth, getTeacherPayrollDetail, getTeacherFeriasForYear } from "@/server/queries/teachers";
-import { getPaidTeacherPayrollTotal, getPartnerPayoutAmount, getPaidFeriasTotal } from "@/server/queries/payouts";
+import {
+  getPaidTeacherPayrollTotal,
+  getPartnerPayoutAmount,
+  getPaidFeriasTotal,
+  getPaidPartnerBonusTotal,
+} from "@/server/queries/payouts";
 import type { BankAccount, ChargeCategory, Expense, PaymentStatus, StudentCharge } from "@prisma/client";
 
 // Groups a flat list of StudentCharge rows (already ordered newest-first,
@@ -412,19 +417,28 @@ export async function getBankBalances(asOf?: Date) {
       });
     }
   }
+  const payoutLabel = (p: (typeof payouts)[number]) => {
+    switch (p.kind) {
+      case "TEACHER":
+        return `Professor: ${p.teacher?.user.name ?? "—"}`;
+      case "FERIAS":
+        return `Férias: ${p.teacher?.user.name ?? "—"}`;
+      case "PARTNER_JOE":
+        return "Parceiro: Joe";
+      case "PARTNER_GABRIEL":
+        return "Parceiro: Gabriel";
+      case "PARTNER_BONUS_JOE":
+        return "Bônus: Joe";
+      case "PARTNER_BONUS_GABRIEL":
+        return "Bônus: Gabriel";
+    }
+  };
   for (const p of payouts) {
     const amount = Number(p.amount);
     spent[p.bankAccount] += amount;
     spentItems[p.bankAccount].push({
       id: p.id,
-      label:
-        p.kind === "TEACHER"
-          ? `Professor: ${p.teacher?.user.name ?? "—"}`
-          : p.kind === "FERIAS"
-            ? `Férias: ${p.teacher?.user.name ?? "—"}`
-            : p.kind === "PARTNER_JOE"
-              ? "Parceiro: Joe"
-              : "Parceiro: Gabriel",
+      label: payoutLabel(p),
       amount,
       date: p.paidAt.toISOString(),
     });
@@ -706,13 +720,20 @@ export async function getFinancialSummary(year?: number, month?: number) {
   });
 
   const ytdGrossRevenue = yearlyChart.reduce((sum, m) => sum + m.receita, 0);
-  // Férias is an annual bill, not a monthly one (see the Gastos page's own
-  // Férias box), so it isn't part of any single month's `gasto` above —
-  // added once here instead, capped at what's actually been paid through
-  // the viewed month (getPaidFeriasTotal), same "only what's actually
-  // happened counts" rule every other realizado figure here follows.
+  // Férias and partner bonuses are annual bills, not monthly ones (see the
+  // Gastos page's own boxes for each), so neither is part of any single
+  // month's `gasto` above — added once here instead, capped at what's
+  // actually been paid through the viewed month, same "only what's
+  // actually happened counts" rule every other realizado figure here
+  // follows. Partner bonus has no previsto/accrual at all (see the
+  // PayoutKind schema comment) — only its paid total ever shows up
+  // anywhere.
   const feriasAnnualPaid = await getPaidFeriasTotal(viewedMonth.getFullYear(), monthEnd);
-  const ytdExpenses = yearlyChart.reduce((sum, m) => sum + m.gasto, 0) + feriasAnnualPaid;
+  const partnerBonusAnnualPaid =
+    (await getPaidPartnerBonusTotal("PARTNER_BONUS_JOE", viewedMonth.getFullYear(), monthEnd)) +
+    (await getPaidPartnerBonusTotal("PARTNER_BONUS_GABRIEL", viewedMonth.getFullYear(), monthEnd));
+  const ytdExpenses =
+    yearlyChart.reduce((sum, m) => sum + m.gasto, 0) + feriasAnnualPaid + partnerBonusAnnualPaid;
 
   return {
     revenueRealized,
@@ -731,6 +752,9 @@ export async function getFinancialSummary(year?: number, month?: number) {
     // What's actually been paid toward it this year (see the Gastos page's
     // Férias box/Payout entries) — no longer just a duplicate of Previsto.
     feriasAnnualRealizado: feriasAnnualPaid,
+    // Exposed so the resumo-anual drill-down can reconcile its totals row
+    // exactly against ytdExpenses/ytdProfit (see its own Férias row).
+    partnerBonusAnnualPaid,
     ytdGrossRevenue,
     ytdExpenses,
     ytdProfit: ytdGrossRevenue - ytdExpenses,

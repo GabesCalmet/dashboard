@@ -157,6 +157,42 @@ export async function addFeriasPayout(
   revalidatePath(`/admin/financial/ferias/${teacherId}`);
 }
 
+type PartnerBonusKind = "PARTNER_BONUS_JOE" | "PARTNER_BONUS_GABRIEL";
+
+// A partner's own annual bonus — unlike every other payout kind, this has
+// no previsto/accrual behind it at all (see the schema's own PayoutKind
+// comment), so there's nothing to default amount against; it's just
+// whatever gets typed in by hand. Scoped by year alone, like Férias, not
+// year+month like the regular Parceiros split (addPartnerPayout) this is
+// separate from. Only the sum of these counts toward the Gastos page's
+// Bônus boxes and Lucro (ano) — nothing else reads it.
+export async function addPartnerBonusPayout(
+  kind: PartnerBonusKind,
+  year: number,
+  amount: number,
+  paidAt: Date,
+  bankAccount: BankAccount,
+  notes?: string
+) {
+  const actor = await requireRole("ADMIN");
+  if (!Number.isFinite(amount) || amount <= 0) throw new Error("Informe um valor válido.");
+  if (Number.isNaN(paidAt.getTime())) throw new Error("Informe uma data válida.");
+
+  const payout = await prisma.payout.create({
+    data: { kind, year, month: paidAt.getMonth(), amount, paidAt, bankAccount, notes: notes || null },
+  });
+
+  await recordAudit({
+    entityType: "Payout",
+    entityId: payout.id,
+    action: "CREATE",
+    actor,
+    changes: { kind, year, amount, paidAt: paidAt.toISOString(), bankAccount, notes: notes || null },
+  });
+
+  revalidatePayoutPaths();
+}
+
 // Edits one already-recorded payment (teacher or partner) in place — the
 // amount, date, and/or account can all be corrected without deleting and
 // re-adding the entry (which would lose its place in the list and

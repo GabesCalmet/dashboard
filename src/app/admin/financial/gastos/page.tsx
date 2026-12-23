@@ -6,12 +6,19 @@ import { StatCard } from "@/components/shared/stat-card";
 import { ExpensesTable } from "@/components/financial/expenses-table";
 import { ExpenseFormDialog } from "@/components/financial/expense-form-dialog";
 import { MonthNav } from "@/components/financial/month-nav";
+import { PartnerBonusCard } from "@/components/financial/partner-bonus-card";
 import { listExpensesForMonth, getExpenseCategoryTotals } from "@/server/queries/expenses";
 import { getTeacherPayrollForMonth, getTeacherFeriasForYear } from "@/server/queries/teachers";
 import { getPartnerSplitForMonth } from "@/server/queries/financial";
-import { getPaidTeacherPayrollTotal, getPartnerPayoutEntries, getPaidFeriasTotal } from "@/server/queries/payouts";
+import {
+  getPaidTeacherPayrollTotal,
+  getPartnerPayoutEntries,
+  getPaidFeriasTotal,
+  getPartnerBonusPayoutEntries,
+} from "@/server/queries/payouts";
 import { parseMonthParam, monthParam } from "@/lib/month-param";
 import { formatCurrency } from "@/lib/labels";
+import type { BankAccount } from "@prisma/client";
 
 const categoryIcon = {
   PROFESSORES: Users,
@@ -29,30 +36,59 @@ export default async function AdminFinancialGastosPage({
   const { month: monthParamValue } = await searchParams;
   const { year, month } = parseMonthParam(monthParamValue);
 
-  const [expenses, categoryTotals, payroll, paidTeacherTotal, partnerSplit, joeEntries, gabrielEntries, ferias, feriasPaid] =
-    await Promise.all([
-      listExpensesForMonth(year, month),
-      getExpenseCategoryTotals(year, month),
-      getTeacherPayrollForMonth(year, month),
-      // Realizado for Professores is what's actually been marked paid this
-      // month (see the Payout model) — not the live accrual figure, which
-      // stays available as "Previsto" and on the per-teacher breakdown page.
-      getPaidTeacherPayrollTotal(year, month),
-      getPartnerSplitForMonth(year, month),
-      getPartnerPayoutEntries("PARTNER_JOE", year, month),
-      getPartnerPayoutEntries("PARTNER_GABRIEL", year, month),
-      // Férias is an annual bill, not a monthly one — Acumulado is the
-      // accrual-based provision from January through the viewed month (same
-      // figure as /admin/financial/ferias's Anual column), Pago is whatever's
-      // actually been paid toward it so far this year (capped at the viewed
-      // month, same as every other realizado figure here). Registering an
-      // actual payment happens teacher by teacher on /admin/financial/ferias
-      // itself, not here — these two boxes just link there.
-      getTeacherFeriasForYear(year, month),
-      getPaidFeriasTotal(year, endOfMonth(new Date(year, month, 1))),
-    ]);
+  const [
+    expenses,
+    categoryTotals,
+    payroll,
+    paidTeacherTotal,
+    partnerSplit,
+    joeEntries,
+    gabrielEntries,
+    ferias,
+    feriasPaid,
+    joeBonusEntries,
+    gabrielBonusEntries,
+  ] = await Promise.all([
+    listExpensesForMonth(year, month),
+    getExpenseCategoryTotals(year, month),
+    getTeacherPayrollForMonth(year, month),
+    // Realizado for Professores is what's actually been marked paid this
+    // month (see the Payout model) — not the live accrual figure, which
+    // stays available as "Previsto" and on the per-teacher breakdown page.
+    getPaidTeacherPayrollTotal(year, month),
+    getPartnerSplitForMonth(year, month),
+    getPartnerPayoutEntries("PARTNER_JOE", year, month),
+    getPartnerPayoutEntries("PARTNER_GABRIEL", year, month),
+    // Férias is an annual bill, not a monthly one — Acumulado is the
+    // accrual-based provision from January through the viewed month (same
+    // figure as /admin/financial/ferias's Anual column), Pago is whatever's
+    // actually been paid toward it so far this year (capped at the viewed
+    // month, same as every other realizado figure here). Registering an
+    // actual payment happens teacher by teacher on /admin/financial/ferias
+    // itself, not here — these two boxes just link there.
+    getTeacherFeriasForYear(year, month),
+    getPaidFeriasTotal(year, endOfMonth(new Date(year, month, 1))),
+    // Partner bonus is likewise annual, not monthly, and (unlike every
+    // other payout kind here) has no previsto/accrual at all — just
+    // whatever's been logged, registered right in its own box below
+    // rather than on a separate page (there are only ever two partners).
+    getPartnerBonusPayoutEntries("PARTNER_BONUS_JOE", year),
+    getPartnerBonusPayoutEntries("PARTNER_BONUS_GABRIEL", year),
+  ]);
 
   const total = expenses.reduce((sum, e) => sum + e.effectiveAmount, 0);
+  const monthEnd = endOfMonth(new Date(year, month, 1));
+  // Capped at the viewed month, same as every other realizado figure on
+  // this page — an entry dated later than that simply doesn't count yet.
+  const toEntryData = (p: { id: string; amount: unknown; paidAt: Date; bankAccount: BankAccount; notes: string | null }) => ({
+    id: p.id,
+    amount: Number(p.amount),
+    paidAt: p.paidAt,
+    bankAccount: p.bankAccount,
+    notes: p.notes,
+  });
+  const joeBonusVisible = joeBonusEntries.filter((p) => p.paidAt <= monthEnd).map(toEntryData);
+  const gabrielBonusVisible = gabrielBonusEntries.filter((p) => p.paidAt <= monthEnd).map(toEntryData);
   const defaultDate = new Date(year, month, 1).toISOString().slice(0, 10);
   const payrollHref = `/admin/financial/gastos/professores?month=${monthParam(year, month)}`;
 
@@ -135,11 +171,11 @@ export default async function AdminFinancialGastosPage({
       {/* Annual bills live in their own section, above the monthly ones
           below — they don't fall under "this month"'s umbrella at all, so
           mixing them into Previsão de gastos/Gastos reais (both genuinely
-          monthly) would misrepresent them. Férias is the first entry here;
-          a future annual bill (e.g. a partner bonus) would get its own
-          label + boxes alongside it. Both boxes just link through to
-          /admin/financial/ferias — that's where a payment actually gets
-          registered, teacher by teacher, not here. */}
+          monthly) would misrepresent them. Férias's two boxes just link
+          through to /admin/financial/ferias — that's where a payment
+          actually gets registered, teacher by teacher. Bônus de parceiros
+          has no provision to link out to — there's only ever two
+          partners, so its own registration lives right in each box. */}
       <h2 className="mb-3 text-sm font-semibold">Gastos anuais</h2>
       <p className="mb-2 text-sm font-medium text-muted-foreground">Férias (provisão)</p>
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-6">
@@ -155,6 +191,24 @@ export default async function AdminFinancialGastosPage({
           icon={PiggyBank}
           href={`/admin/financial/ferias?month=${monthParam(year, month)}`}
           accent
+        />
+      </div>
+
+      <p className="mb-2 text-sm font-medium text-muted-foreground">Bônus de parceiros</p>
+      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-6">
+        <PartnerBonusCard
+          label="Bônus Joe"
+          kind="PARTNER_BONUS_JOE"
+          year={year}
+          defaultBankAccount="JOE"
+          entries={joeBonusVisible}
+        />
+        <PartnerBonusCard
+          label="Bônus Gabriel"
+          kind="PARTNER_BONUS_GABRIEL"
+          year={year}
+          defaultBankAccount="GABES"
+          entries={gabrielBonusVisible}
         />
       </div>
 

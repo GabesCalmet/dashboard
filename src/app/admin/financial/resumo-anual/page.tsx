@@ -65,16 +65,22 @@ export default async function AdminFinancialResumoAnualPage({
                 <TableCell>{formatCurrency(m.lucro)}</TableCell>
               </TableRow>
             ))}
-            {/* Férias is an annual bill, not apportioned into any single
-                month (see the Gastos page's own Férias box) — shown as its
-                own line here so Gastos/Lucro's totals below still
-                reconcile exactly with the Gastos (ano)/Lucro (ano) cards
-                that link to this page. */}
+            {/* Férias and Bônus de parceiros are both annual bills, not
+                apportioned into any single month (see the Gastos page's
+                own boxes for each) — shown as their own lines here so
+                Gastos/Lucro's totals below still reconcile exactly with
+                the Gastos (ano)/Lucro (ano) cards that link to this page. */}
             <TableRow>
               <TableCell className="text-muted-foreground">Férias (provisão anual)</TableCell>
               <TableCell>{formatCurrency(0)}</TableCell>
               <TableCell>{formatCurrency(data.feriasAnnualRealizado)}</TableCell>
               <TableCell>{formatCurrency(-data.feriasAnnualRealizado)}</TableCell>
+            </TableRow>
+            <TableRow>
+              <TableCell className="text-muted-foreground">Bônus de parceiros (anual)</TableCell>
+              <TableCell>{formatCurrency(0)}</TableCell>
+              <TableCell>{formatCurrency(data.partnerBonusAnnualPaid)}</TableCell>
+              <TableCell>{formatCurrency(-data.partnerBonusAnnualPaid)}</TableCell>
             </TableRow>
           </TableBody>
           <TableFooter className="bg-secondary">
