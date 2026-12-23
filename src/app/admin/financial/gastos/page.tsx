@@ -76,7 +76,6 @@ export default async function AdminFinancialGastosPage({
     getPartnerBonusPayoutEntries("PARTNER_BONUS_GABRIEL", year),
   ]);
 
-  const total = expenses.reduce((sum, e) => sum + e.effectiveAmount, 0);
   const monthEnd = endOfMonth(new Date(year, month, 1));
   // Capped at the viewed month, same as every other realizado figure on
   // this page — an entry dated later than that simply doesn't count yet.
@@ -213,11 +212,8 @@ export default async function AdminFinancialGastosPage({
         </div>
       </div>
 
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="mb-4">
         <MonthNav basePath="/admin/financial/gastos" year={year} month={month} />
-        <p className="text-sm text-muted-foreground">
-          Total do mês: <span className="font-semibold text-foreground">{formatCurrency(total)}</span>
-        </p>
       </div>
 
       <h2 className="mb-3 text-sm font-semibold">Previsão de gastos</h2>
