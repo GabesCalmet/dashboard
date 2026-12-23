@@ -4,8 +4,6 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
-import { PwaRegister } from "@/components/pwa-register";
-import { InstallPrompt } from "@/components/install-prompt";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -35,12 +33,6 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: TITLE,
     description: DESCRIPTION,
-    manifest: "/manifest.webmanifest",
-    appleWebApp: {
-      capable: true,
-      statusBarStyle: "default",
-      title: "Upfront",
-    },
     icons: {
       apple: "/apple-touch-icon.png",
     },
@@ -86,8 +78,6 @@ export default function RootLayout({
         >
           {children}
           <Toaster position="top-right" richColors />
-          <PwaRegister />
-          <InstallPrompt />
         </ThemeProvider>
       </body>
     </html>

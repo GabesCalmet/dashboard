@@ -1,23 +1,11 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-// manifest.webmanifest/sw.js/offline.html must be reachable without a
-// session — Chrome's PWA installability check (and the service worker
-// itself) fetches them directly, and a 307 to /login there breaks
-// "Add to Home Screen"/install entirely instead of just showing a
-// logged-out page.
 // /api/cron is called by Hostinger's cron jobs (plain curl, no Supabase
 // session at all) — each route under it checks its own CRON_SECRET
 // bearer token, so letting it through here just hands authorization off
 // to that check instead of bouncing every cron call to /login first.
-const PUBLIC_PATHS = [
-  "/login",
-  "/api/auth/callback",
-  "/manifest.webmanifest",
-  "/sw.js",
-  "/offline.html",
-  "/api/cron",
-];
+const PUBLIC_PATHS = ["/login", "/api/auth/callback", "/api/cron"];
 const USER_ID_HEADER = "x-user-id";
 
 function isPublicPath(pathname: string) {
